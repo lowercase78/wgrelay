@@ -1,8 +1,99 @@
-# WGRelay v0.2.0
+# WGRelay v0.3.0
 
-A small Rust container for one native MikroTik WireGuard peer. Keep the tunnel and its private keys on RouterOS. The relay takes the real server address and your packet settings. For server ports 1024 and above, the only peer setting you change is the endpoint address.
+[فارسی](README.fa.md) · [Full ZIP](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-0.3.0.zip) · [Downloads and checksums](https://github.com/lowercase78/wgrelay/releases/tag/v0.3.0) · [RouterOS guide](RouterOS.md) · [Configuration](#container-environment)
 
-[Download v0.2.0](https://github.com/lowercase78/wgrelay/releases/tag/v0.2.0) · [Manual installation and rollback](RouterOS.md) · [AmneziaWG settings](RouterOS.md#amneziawg)
+Run a small Rust UDP relay for one native MikroTik WireGuard peer. Keep the tunnel and its private keys on the router. Set the real server address and the packet profile on the relay. With the same listening port as your VPN server, you only need to change the peer's endpoint address.
+
+| Where you want to run it | Start here |
+| --- | --- |
+| Linux PC, NAS, Raspberry Pi or VM with Docker Engine | [Docker on a separate device](#docker-on-a-separate-device) |
+| Linux, Windows or macOS without Docker | [Standalone executables](#standalone-executables) |
+| Directly on a supported MikroTik router | [RouterOS terminal installer](#install-from-the-mikrotik-terminal) |
+
+## Docker on a separate device
+
+The MikroTik does not need container support for this setup. Give the other device a stable LAN address. On the router, check `/interface/wireguard/print proplist=name,listen-port`. Save the original peer endpoint and port for rollback.
+
+| Setting | Example | Replace with |
+| --- | --- | --- |
+| `LISTEN` | `192.168.88.10:51820` | LAN IP assigned to the device running WGRelay and a free UDP port, preferably the original server port if it is at least 1024 |
+| `CLIENT` | `192.168.88.1:13231` | MikroTik source IP toward that device and the WireGuard **interface listen port** |
+| `SERVER` | `203.0.113.10:51820` | Original VPN server address and UDP port. This example IP is reserved for documentation. |
+
+**Replace the three endpoints before running.** Keep traffic from the relay device to the real server routed through the WAN, including when the tunnel supplies the router's default route. Restrict incoming UDP on the host's relay port to your router. Do not forward it from the internet.
+
+Run this on a Linux host with Docker Engine. The [public image](https://github.com/users/lowercase78/packages/container/package/wgrelay) selects AMD64, ARM64, ARMv7 or ARMv5 automatically. To inspect the settings without starting the relay, run `docker run --rm ghcr.io/lowercase78/wgrelay:0.3.0 --help`. Host networking lets WGRelay bind that LAN address and see the original router source port. Do not add `-p`. For Docker Desktop on Windows or macOS use the native downloads below for this LAN setup.
+
+~~~sh
+docker run -d --name wgrelay --network host \
+  --restart unless-stopped --cap-drop=ALL --read-only \
+  --security-opt=no-new-privileges:true \
+  -e LISTEN=192.168.88.10:51820 \
+  -e CLIENT=192.168.88.1:13231 \
+  -e SERVER=203.0.113.10:51820 \
+  -e MODE=wg -e PROFILE=stun -e JC=3 \
+  ghcr.io/lowercase78/wgrelay:0.3.0
+
+docker logs --tail 20 wgrelay
+~~~
+
+Look for `wgrelay 0.3.0 ready`. [Switch your router peer](#connect-to-a-separate-device) only after checking that line. To change settings, stop and remove this container with `docker stop wgrelay` and `docker rm wgrelay`, then run the command again with updated values. For an unchanged configuration use `docker restart wgrelay`.
+
+### Load an archive or build locally
+
+- **Offline** — Download the matching `wgrelay-ARCH.tar` and `SHA256SUMS.txt` from [Releases](https://github.com/lowercase78/wgrelay/releases/tag/v0.3.0). For x86-64, run `docker load -i wgrelay-amd64.tar` and replace the last line of the Docker command with `wgrelay:amd64`. The other archive/tag suffixes are `arm64`, `armv7` and `armv5`.
+- **Build from source** — Run `docker build -t wgrelay:local .` in the directory containing `Dockerfile`, then use `wgrelay:local` in the command above. Run `docker run --rm wgrelay:local --help` for a settings reference.
+
+## Standalone executables
+
+These run directly on the host. Choose the correct CPU, then compare the download with [SHA256SUMS.txt](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/SHA256SUMS.txt). Use `sha256sum` on Linux, `shasum -a 256` on macOS or `Get-FileHash` in PowerShell. The Windows and macOS builds have no publisher signature or notarization. Follow your system's software trust policy.
+
+| Platform | Download |
+| --- | --- |
+| Linux | [x86-64](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-linux-amd64) · [ARM64](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-linux-arm64) · [ARMv7](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-linux-armv7) · [ARMv5](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-linux-armv5) |
+| Windows | [x64](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-windows-amd64.exe) · [ARM64](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-windows-arm64.exe) |
+| macOS | [Apple Silicon](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-macos-arm64) · [Intel](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-macos-amd64) |
+
+Open a terminal in your downloads directory. Replace the filename and the three [endpoint settings](#docker-on-a-separate-device). The program reads environment variables. Keep it running and use Ctrl+C to stop it.
+
+### Linux and macOS
+
+~~~sh
+bin=./wgrelay-linux-amd64
+chmod +x "$bin"
+"$bin" --help
+"$bin" --version
+LISTEN=192.168.88.10:51820 CLIENT=192.168.88.1:13231 \
+SERVER=203.0.113.10:51820 MODE=wg PROFILE=stun JC=3 "$bin"
+~~~
+
+### Windows PowerShell
+
+~~~powershell
+$bin = '.\wgrelay-windows-amd64.exe'
+& $bin --help
+& $bin --version
+$env:LISTEN = '192.168.88.10:51820'
+$env:CLIENT = '192.168.88.1:13231'
+$env:SERVER = '203.0.113.10:51820'
+$env:MODE = 'wg'
+$env:PROFILE = 'stun'
+$env:JC = '3'
+& $bin
+~~~
+
+### Connect to a separate device
+
+For AmneziaWG, apply the matching [public keys and H/S settings](#container-environment) before switching. In Docker, supply each variable with `-e` before the image name. Never give the relay private keys or preshared keys.
+
+Use a local management session and enable Safe Mode with Ctrl+X. Replace `vpn-peer` with the unique name of your existing peer and `192.168.88.10` with the **relay device's LAN IP**. If you chose a different listening port, append `endpoint-port=51820` with the actual port.
+
+~~~routeros
+/interface/wireguard/peers/set [find where name="vpn-peer"] endpoint-address=192.168.88.10
+/interface/wireguard/peers/print proplist=name,current-endpoint-address,current-endpoint-port,last-handshake,rx,tx where name="vpn-peer"
+~~~
+
+Send traffic through the tunnel and repeat the second command. Check for a recent handshake and increasing RX and TX, then press Ctrl+X to commit. If it fails, restore the saved endpoint and port. Check for a wrong `CLIENT` source port, firewall drops, an IP that is not assigned to the relay host, or a route back into the VPN. The router installer below is a separate option. **Skip it if you are using another device.**
 
 ## Install from the MikroTik terminal
 
@@ -21,16 +112,16 @@ Use a local management session. This example assumes RouterOS 7.25 or later in t
     :global wgrProfile "stun"
     :global wgrArch "auto"
     :global wgrJc 3
-    /tool/fetch url="https://raw.githubusercontent.com/lowercase78/wgrelay/v0.2.0/install.rsc" check-certificate=yes http-max-redirect-count=0 dst-path="wgrelay-0.2.0.rsc" output=file
-    /import file-name="wgrelay-0.2.0.rsc"
+    /tool/fetch url="https://raw.githubusercontent.com/lowercase78/wgrelay/v0.3.0/install.rsc" check-certificate=yes http-max-redirect-count=0 dst-path="wgrelay-0.3.0.rsc" output=file
+    /import file-name="wgrelay-0.3.0.rsc"
 }
 ~~~
 
-The installer selects ARM64, ARMv7, ARMv5 or AMD64 and downloads one image over HTTPS from a pinned Git commit. It checks the byte count before extraction. For a manual SHA-256 check, use the [release archives and checksums](https://github.com/lowercase78/wgrelay/releases/tag/v0.2.0). The script adds a dedicated veth, a source NAT rule for your server and a rule that prevents forwarding from the veth to non-WAN interfaces. [Check firewall rules and routing](RouterOS.md#record-the-peer-and-check-routing) before switching.
+The installer selects ARM64, ARMv7, ARMv5 or AMD64 and downloads one image over HTTPS from a pinned Git commit. It checks the byte count before extraction. For a manual SHA-256 check, use the [release archives and checksums](https://github.com/lowercase78/wgrelay/releases/tag/v0.3.0). The script adds a dedicated veth, a source NAT rule for your server and a rule that prevents forwarding from the veth to non-WAN interfaces. [Check firewall rules and routing](RouterOS.md#record-the-peer-and-check-routing) before switching.
 
 ### Connect your peer
 
-For an AmneziaWG server, [apply the server's H/S settings and public keys](RouterOS.md#amneziawg) first. Check `/log/print where topics~"container"` for `wgrelay 0.2.0 ready`. In Safe Mode, replace `vpn-peer` with the unique peer name and change its address. **If the real port is below 1024**, also append `endpoint-port=51820` to the command.
+For an AmneziaWG server, [apply the server's H/S settings and public keys](RouterOS.md#amneziawg) first. Check `/log/print where topics~"container"` for `wgrelay 0.3.0 ready`. In Safe Mode, replace `vpn-peer` with the unique peer name and change its address. **If the real port is below 1024**, also append `endpoint-port=51820` to the command.
 
 ~~~routeros
 /interface/wireguard/peers/set [find where name="vpn-peer"] endpoint-address=172.31.254.2
@@ -61,7 +152,7 @@ The relay binds a separate outbound socket, so its source port on the WAN can di
 
 ## Container environment
 
-Settings are case sensitive. Restart the container after editing them. Do not put private keys, a preshared key or an entire WireGuard configuration into the container.
+These variables work in Docker, RouterOS and standalone processes. Use uppercase names and restart the relay after editing them. Do not put private keys, a preshared key or an entire WireGuard configuration into the container.
 
 | Variable | Default | Details |
 | --- | --- | --- |
@@ -90,7 +181,7 @@ Templates are sent in I1 through I5 order, skipping blanks. The random JC packet
 
 ## Build or test locally
 
-The v0.2.0 release archives were made with Python 3, Rust 1.101.0, musl targets and the bundled rust-lld linker. For a fresh build, install rustup with a stable toolchain and Python 3, then run these commands from this directory. Python uses only the standard library.
+For a native build on Linux, macOS or Windows, install stable Rust with rustup and run `cargo build --release --locked`. The executable is `target/release/wgrelay` or `target\release\wgrelay.exe`. To produce the four static Linux images, use rustup and Python 3 from this directory. Python uses only the standard library.
 
 ~~~sh
 python3 build.py all
@@ -98,7 +189,7 @@ python3 build.py all
 python3 build.py arm64 --out dist
 ~~~
 
-An alternative build with Docker Buildx is included. Select linux/arm64, linux/arm/v7, linux/arm/v5 or linux/amd64 as appropriate.
+To export a single-platform archive with Docker Buildx, use the source Dockerfile. Select linux/arm64, linux/arm/v7, linux/arm/v5 or linux/amd64 as appropriate.
 
 ~~~sh
 docker buildx build --platform linux/arm64 --output type=docker,dest=wgrelay-arm64.tar .
@@ -114,12 +205,10 @@ python3 tests/datagrams.py ./dist/bin/wgrelay-amd64
 (cd tests && go run -mod=readonly . ../dist/bin/wgrelay-amd64)
 ~~~
 
-## Verification of this build
+## Verification
 
-- Nine Rust unit tests passed, including framing, template validation, message lengths and cookie authentication.
-- UDP tests passed on x86-64 for preamble order, junk lengths, burst limiting, bidirectional forwarding, source filtering and invalid configurations. Short process snapshots under WSL Linux reported one thread and 352–448 KiB resident memory. These snapshots exclude RouterOS, kernel socket memory and container overhead.
-- Extracted the binary from each shipped archive. QUIC, DNS, STUN and SIP each passed on both standard WireGuard and AmneziaWG with custom H/S settings. All 32 combinations completed a handshake and carried ten verified packets each way. The server libraries were WireGuard Go revision b3bc704ef0ee and AmneziaWG Go v3.1.20261221. ARMv5, ARMv7 and ARM64 ran under QEMU user emulation. AMD64 ran natively under WSL Linux.
-- RouterOS CHR 7.25.3 downloaded and started the AMD64 container. A native WireGuard peer received five of five pings over a test tunnel. One idle container snapshot showed 448 KiB. Resource use varies by hardware, traffic and configuration.
-- Physical RouterOS hardware, real WAN behavior, sustained throughput, server overload cookie exchanges and the alternative Buildx path have not been verified. Test on a spare peer before relying on the relay for remote management.
+[GitHub Actions](https://github.com/lowercase78/wgrelay/actions/workflows/ci.yml) builds the downloads, checks the command line and UDP behavior, and tests each executable with ordinary WireGuard and compatible AmneziaWG peers over loopback. The handshake matrix uses STUN, SIP, DNS and QUIC, with ten packets in each direction. Linux ARM tests run under QEMU. Docker tests exercise a source build and a loaded archive using Linux host networking. The publish workflow uses the tested Linux archives as input to `Dockerfile.release`.
+
+On RouterOS CHR 7.25.3, the v0.3.0 installer started the AMD64 container with STUN and a native WireGuard peer received all five test pings. Physical router throughput, live WAN behavior and server overload cookie exchanges require separate validation on your network. Test with a spare peer before relying on WGRelay for remote management.
 
 [AmneziaWG parameter definitions](https://github.com/amnezia-vpn/amneziawg-go/tree/v3.1.20261221) · [WireGuard protocol](https://www.wireguard.com/protocol/) · [Third-party notices](THIRD-PARTY.txt) · [Rust library notices](Rust-library-licenses.html)
