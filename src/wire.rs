@@ -1,0 +1,177 @@
+use crate::auth::Auth;
+use std::io::{self, Read};
+
+pub const HEADROOM: usize = 1400;
+const SIZE: [usize; 4] = [148, 92, 64, 32];
+
+#[derive(Copy, Clone, Debug)]
+pub struct Range(pub u32, pub u32);
+impl Range {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        let (a, b) = s.split_once('-').unwrap_or((s, s));
+        let error = || String::from("expected unsigned 32-bit integer or low-high range");
+        let a = a.parse().map_err(|_| error())?;
+        let b = b.parse().map_err(|_| error())?;
+        if a > b {
+            return Err(error());
+        }
+        Ok(Self(a, b))
+    }
+    pub fn pick(self, rng: &mut impl Read) -> io::Result<u32> {
+        if self.0 == self.1 {
+            return Ok(self.0);
+        }
+        let mut bytes = [0; 4];
+        rng.read_exact(&mut bytes)?;
+        let span = self.1 as u64 + 1 - self.0 as u64;
+        Ok(self.0 + ((u32::from_ne_bytes(bytes) as u64 * span) >> 32) as u32)
+    }
+}
+
+pub struct Wire {
+    pad: [usize; 4],
+    headers: [Range; 4],
+    auth: Option<[Auth; 2]>,
+}
+impl Wire {
+    pub fn new(
+        pad: [usize; 4],
+        headers: [Range; 4],
+        auth: Option<[Auth; 2]>,
+    ) -> Result<Self, String> {
+        for (i, &p) in pad.iter().enumerate() {
+            if p > HEADROOM {
+                return Err(format!("S{} exceeds {HEADROOM}", i + 1));
+            }
+            for j in 0..i {
+                if headers[i].0 <= headers[j].1 && headers[j].0 <= headers[i].1 {
+                    return Err(format!("H{} overlaps H{}", i + 1, j + 1));
+                }
+                if i < 3 && p + SIZE[i] == pad[j] + SIZE[j] {
+                    return Err("choose distinct padded handshake and cookie sizes".into());
+                }
+            }
+        }
+        Ok(Self { pad, headers, auth })
+    }
+    // Local input occupies buf[HEADROOM..]. Remote input starts at zero.
+    // Return a borrowed slice so transport packets never need a second copy.
+    pub fn translate<'a>(
+        &mut self,
+        outbound: bool,
+        buf: &'a mut [u8],
+        rng: &mut impl Read,
+    ) -> io::Result<Option<(usize, &'a [u8])>> {
+        let mut found = None;
+        for (i, &size) in SIZE.iter().enumerate() {
+            let start = if outbound { HEADROOM } else { self.pad[i] };
+            if buf.len() < start + size || (i != 3 && buf.len() != start + size) {
+                continue;
+            }
+            let id = u32::from_le_bytes(buf[start..start + 4].try_into().unwrap());
+            let Range(a, b) = self.headers[i];
+            if if outbound {
+                id == i as u32 + 1
+            } else {
+                (a..=b).contains(&id)
+            } {
+                found = Some((i, start));
+                break;
+            }
+        }
+        let Some((i, start)) = found else {
+            return Ok(None);
+        };
+        let msg = &mut buf[start..];
+        let target = if outbound {
+            self.headers[i].pick(rng)?
+        } else {
+            i as u32 + 1
+        };
+        if let Some(auth) = &mut self.auth {
+            let receiver = usize::from(!outbound);
+            match i {
+                0 | 1 => {
+                    if !auth[receiver].handshake(msg, target) {
+                        return Ok(None);
+                    }
+                }
+                2 => {
+                    if !auth[1 - receiver].reply(msg, rng)? {
+                        return Ok(None);
+                    }
+                }
+                _ => {}
+            }
+        }
+        msg[..4].copy_from_slice(&target.to_le_bytes());
+        let offset = if outbound {
+            let from = start - self.pad[i];
+            if from != start {
+                rng.read_exact(&mut buf[from..start])?;
+            }
+            from
+        } else {
+            start
+        };
+        Ok(Some((i + 1, &buf[offset..])))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn normal() -> [Range; 4] {
+        [Range(1, 1), Range(2, 2), Range(3, 3), Range(4, 4)]
+    }
+    #[test]
+    fn check_all_lengths() {
+        let mut w = Wire::new([0; 4], normal(), None).unwrap();
+        for t in 0..=5u32 {
+            for n in 0..=180 {
+                let mut buf = [0; HEADROOM + 180];
+                buf[HEADROOM..HEADROOM + 4].copy_from_slice(&t.to_le_bytes());
+                let valid = matches!((t, n), (1, 148) | (2, 92) | (3, 64) | (4, 32..));
+                assert_eq!(
+                    w.translate(true, &mut buf[..HEADROOM + n], &mut io::empty())
+                        .unwrap()
+                        .is_some(),
+                    valid
+                );
+            }
+        }
+    }
+    #[test]
+    fn range_limits_and_collisions() {
+        let r = Range::parse("0-4294967295").unwrap();
+        assert_eq!(r.pick(&mut io::repeat(255)).unwrap(), u32::MAX);
+        assert!(Range::parse("2-1").is_err());
+        assert!(Wire::new([0, 56, 0, 0], normal(), None).is_err());
+        assert!(Wire::new([0; 4], [r; 4], None).is_err());
+    }
+    #[test]
+    fn keepalive_and_data_round_trip() {
+        let mut h = normal();
+        h[3] = Range(121, 122);
+        let mut w = Wire::new([4, 8, 12, 16], h, None).unwrap();
+        for n in [32, 132, 1424] {
+            let mut buf = vec![42; HEADROOM + n];
+            buf[HEADROOM..HEADROOM + 4].copy_from_slice(&4u32.to_le_bytes());
+            let original = buf[HEADROOM..].to_vec();
+            let (_, out) = w
+                .translate(true, &mut buf, &mut io::repeat(255))
+                .unwrap()
+                .unwrap();
+            assert_eq!(out.len(), n + 16);
+            assert_eq!(&out[16..20], &122u32.to_le_bytes());
+            let mut remote = out.to_vec();
+            assert_eq!(
+                w.translate(false, &mut remote, &mut io::empty())
+                    .unwrap()
+                    .unwrap()
+                    .1,
+                original
+            );
+        }
+    }
+}

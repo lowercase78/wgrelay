@@ -1,0 +1,56 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/go.mod
+          cache-dependency-path: tests/go.sum
+      - name: Test Rust code
+        run: |
+          cargo fmt --check
+          cargo test --locked
+      - name: Build and check every image
+        run: |
+          python3 build.py all
+          python3 tests/archives.py dist --extract dist/bin
+          for image in dist/*.tar; do docker load --input "$image"; done
+      - name: Install ARM emulators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user
+      - name: Test packaged binaries over loopback on all four architectures
+        run: |
+          (cd tests && go build -mod=readonly -o ../dist/interop .)
+          for arch in amd64 arm64 armv7 armv5; do
+            echo "Testing $arch"
+            binary="$PWD/dist/bin/wgrelay-$arch"
+            if [ "$arch" != amd64 ]; then
+              case "$arch" in
+                arm64) emulator=qemu-aarch64; cpu=cortex-a53 ;;
+                armv7) emulator=qemu-arm; cpu=cortex-a9 ;;
+                armv5) emulator=qemu-arm; cpu=arm926 ;;
+              esac
+              wrapper="$PWD/dist/run-$arch"
+              printf '#!/bin/sh\nexec "%s" -cpu "%s" "%s"\n' "$(command -v "$emulator")" "$cpu" "$binary" > "$wrapper"
+              chmod +x "$wrapper"
+              binary="$wrapper"
+            fi
+            python3 tests/datagrams.py "$binary"
+            ./dist/interop "$binary"
+          done

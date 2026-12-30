@@ -1,0 +1,14 @@
+module wgrelay.test/interop
+
+go 1.25.0
+
+require (
+	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261221
+	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
+)
+
+require (
+	golang.org/x/crypto v0.42.0 // indirect
+	golang.org/x/net v0.44.0 // indirect
+	golang.org/x/sys v0.36.0 // indirect
+)

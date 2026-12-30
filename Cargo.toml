@@ -1,0 +1,17 @@
+[package]
+name = "wgrelay"
+version = "0.2.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+blake2s_simd = "1.0"
+chacha20poly1305 = { version = "0.11", default-features = false }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
