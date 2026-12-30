@@ -17,6 +17,8 @@ RUN set -eu; \
     cargo build --locked --release --target "$target" --config "target.$target.linker='rust-lld'"; \
     cp "target/$target/release/wgrelay" /wgrelay
 FROM scratch
+LABEL org.opencontainers.image.source="https://github.com/lowercase78/wgrelay" \
+      org.opencontainers.image.description="Rust UDP relay for a WireGuard peer"
 COPY --from=builder /wgrelay /wgrelay
 USER 65532:65532
 ENTRYPOINT ["/wgrelay"]

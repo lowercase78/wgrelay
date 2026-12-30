@@ -1,0 +1,9 @@
+# Build from the Linux binaries already exercised by CI. The context is dist/registry.
+FROM scratch
+ARG TARGETARCH
+ARG TARGETVARIANT
+LABEL org.opencontainers.image.source="https://github.com/lowercase78/wgrelay" \
+      org.opencontainers.image.description="Rust UDP relay for a WireGuard peer"
+COPY --chmod=0555 ${TARGETARCH}/${TARGETVARIANT}/wgrelay /wgrelay
+USER 65532:65532
+ENTRYPOINT ["/wgrelay"]

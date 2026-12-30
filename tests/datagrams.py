@@ -1,11 +1,35 @@
 #!/usr/bin/env python3
-"""Check UDP framing and source filtering independently of the tunnel tests."""
+"""Check CLI, UDP framing and source filtering independently of the tunnel tests."""
+import os
 import re
 import socket
 import subprocess
 import sys
 from contextlib import ExitStack
 from pathlib import Path
+
+
+def environment(**settings):
+    # Start with only the requested configuration and Windows' system directory.
+    if os.name == 'nt':
+        settings['SystemRoot'] = os.environ['SystemRoot']
+    return settings
+
+
+def exercise_cli(binary):
+    manifest = Path(__file__).resolve().parents[1] / 'Cargo.toml'
+    version = re.search(rb'^version = "([^"]+)"', manifest.read_bytes(), re.M)[1]
+    for arg in ('--version', '-V', '--help', '-h'):
+        result = subprocess.run([binary, arg], env=environment(), capture_output=True,
+                                timeout=10, check=True)
+        if arg in ('--version', '-V'):
+            assert result.stdout.strip() == b'wgrelay ' + version, result
+        else:
+            for key in (b'LISTEN', b'CLIENT', b'SERVER'):
+                assert key in result.stdout, result
+    result = subprocess.run([binary, '--unknown'], env=environment(), capture_output=True, timeout=10)
+    assert result.returncode == 2 and b'--help' in result.stderr, result
+    print('PASS command-line help, version and invalid argument')
 
 
 def endpoint(sock):
@@ -31,8 +55,8 @@ def exercise(binary, profile):
             return s
         client, server, other, temp = port(), port(), port(), port()
         local = temp.getsockname()
-        settings = dict(CLIENT=endpoint(client), LISTEN=endpoint(temp), SERVER=endpoint(server),
-                        PROFILE=profile, JC='2', JMIN='63', JMAX='63')
+        settings = environment(CLIENT=endpoint(client), LISTEN=endpoint(temp), SERVER=endpoint(server),
+                               PROFILE=profile, JC='2', JMIN='63', JMAX='63')
         temp.close()
         if profile == 'custom':
             settings.update(I1='<b 0x1234>', I5='<b 0xabcd>')
@@ -84,16 +108,18 @@ def exercise(binary, profile):
             server.sendto(data, remote)
             assert client.recvfrom(9000) == (data, local)
         no_data(server)
-        status = Path(f'/proc/{proc.pid}/status').read_text().splitlines()
+        proc_status = Path(f'/proc/{proc.pid}/status')
+        status = proc_status.read_text().splitlines() if proc_status.is_file() else []
         print('PASS', profile, *(line for line in status if line.startswith(('VmRSS:', 'Threads:'))))
 
 
 if __name__ == '__main__':
     path = Path(sys.argv[1]).resolve()
+    exercise_cli(path)
     for name in ('quic', 'dns', 'stun', 'sip', 'custom'):
         exercise(path, name)
     for values in (dict(MODE='wg', H1='1'), dict(PROFILE='custom'), dict(MODE='awg'),
                    dict(JMIN='100', JMAX='2'), dict(JC='33'), dict(PRIVATE_KEY='dummy')):
-        r = subprocess.run([path], env=values, capture_output=True, timeout=2)
+        r = subprocess.run([path], env=environment(**values), capture_output=True, timeout=10)
         assert r.returncode == 1 and b'LISTEN' not in r.stderr, r
     print('PASS invalid configurations')

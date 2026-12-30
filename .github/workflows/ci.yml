@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish tested Linux images to GHCR under the Cargo version and latest
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,10 +52,122 @@ jobs:
                 armv5) emulator=qemu-arm; cpu=arm926 ;;
               esac
               wrapper="$PWD/dist/run-$arch"
-              printf '#!/bin/sh\nexec "%s" -cpu "%s" "%s"\n' "$(command -v "$emulator")" "$cpu" "$binary" > "$wrapper"
+              printf '#!/bin/sh\nexec "%s" -cpu "%s" "%s" "$@"\n' "$(command -v "$emulator")" "$cpu" "$binary" > "$wrapper"
               chmod +x "$wrapper"
               binary="$wrapper"
             fi
             python3 tests/datagrams.py "$binary"
             ./dist/interop "$binary"
           done
+      - name: Test the Docker command with a loaded archive
+        run: python3 tests/docker.py wgrelay:amd64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: dist/*.tar
+          if-no-files-found: error
+
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            asset: wgrelay-macos-amd64
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            asset: wgrelay-macos-arm64
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: wgrelay-windows-amd64.exe
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            asset: wgrelay-windows-arm64.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/go.mod
+          cache-dependency-path: tests/go.sum
+      - name: Build and exercise the standalone binary
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          ASSET: ${{ matrix.asset }}
+        run: |
+          rustup target add "$TARGET"
+          cargo test --locked --target "$TARGET"
+          cargo build --locked --release --target "$TARGET"
+          mkdir -p dist
+          case "$ASSET" in
+            *.exe) suffix=.exe; py=python ;;
+            *) suffix=''; py=python3 ;;
+          esac
+          cp "target/$TARGET/release/wgrelay$suffix" "dist/$ASSET"
+          "$py" tests/datagrams.py "dist/$ASSET"
+          (cd tests && go run -mod=readonly . "../dist/$ASSET")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build from source and verify the Linux Docker example
+        run: |
+          docker build -t wgrelay:local .
+          docker run --rm wgrelay:local --help
+          python3 tests/docker.py wgrelay:local
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: [linux, native, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux
+          path: dist
+      - name: Prepare the verified executables and test the registry image
+        run: |
+          python3 tests/archives.py dist --extract dist/bin
+          for pair in amd64:amd64 arm64:arm64 arm64/v8:arm64 arm/v7:armv7 arm/v5:armv5; do
+            install -Dm755 "dist/bin/wgrelay-${pair#*:}" "dist/registry/${pair%:*}/wgrelay"
+          done
+          docker build -f Dockerfile.release -t wgrelay:registry dist/registry
+          python3 tests/docker.py wgrelay:registry
+      - name: Publish the four-platform manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker buildx create --use --driver docker-container
+          docker buildx build --platform linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v5 \
+            --file Dockerfile.release --provenance=false --push \
+            --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$image:$version" --tag "$image:latest" dist/registry
+          docker buildx imagetools inspect "$image:$version"
+          docker pull "$image:$version"
+          python3 tests/docker.py "$image:$version"

@@ -1,4 +1,4 @@
-// Run on Linux with: go run . /absolute/path/to/wgrelay
+// Run from tests with go run -mod=readonly . /path/to/wgrelay
 // Uses real UDP and in-memory TUNs. No network administration privileges needed.
 package main
 
@@ -43,11 +43,11 @@ func newPeer(address string, amnezia bool) peer {
 	ip := netip.MustParseAddr(address)
 	if amnezia {
 		t := atun.NewChannelTUN()
-		d := awg.NewDevice(t.TUN(), aconn.NewDefaultBind(), awg.NewLogger(awg.LogLevelError, "awg: "))
+		d := awg.NewDevice(t.TUN(), aconn.NewStdNetBind(), awg.NewLogger(awg.LogLevelError, "awg: "))
 		return peer{d, key, ip, t.Inbound, t.Outbound}
 	}
 	t := tuntest.NewChannelTUN()
-	d := wg.NewDevice(t.TUN(), conn.NewDefaultBind(), wg.NewLogger(wg.LogLevelError, "wg: "))
+	d := wg.NewDevice(t.TUN(), conn.NewStdNetBind(), wg.NewLogger(wg.LogLevelError, "wg: "))
 	return peer{d, key, ip, t.Inbound, t.Outbound}
 }
 

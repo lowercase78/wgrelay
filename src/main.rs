@@ -1,31 +1,34 @@
 mod auth;
+mod platform;
 mod profile;
 mod wire;
 use auth::Auth;
 use profile::Profile;
 use std::{
     env,
-    fs::File,
     io::{self, ErrorKind, Read},
     net::{SocketAddr, ToSocketAddrs, UdpSocket},
-    os::{
-        fd::AsRawFd,
-        raw::{c_int, c_short, c_ulong},
-    },
     time::{Duration, Instant},
 };
 use wire::{Range, Wire, HEADROOM};
 
-// Linux poll(2). One thread sleeps when idle. No runtime or worker pool.
-#[repr(C)]
-struct PollFd {
-    fd: c_int,
-    events: c_short,
-    revents: c_short,
-}
-unsafe extern "C" {
-    fn poll(fds: *mut PollFd, nfds: c_ulong, timeout: c_int) -> c_int;
-}
+const HELP: &str = "Usage: wgrelay [--help | --version]
+Run without arguments to relay one WireGuard peer. Set these environment variables first.
+
+  LISTEN   Local relay IP:port, e.g. 192.168.88.10:51820
+  CLIENT   Router source IP and WireGuard listen port, e.g. 192.168.88.1:13231
+  SERVER   Original VPN server host:port, e.g. vpn.example.org:51820
+
+Optional settings
+  PROFILE  none (default), stun, sip, dns, quic or custom (I1 through I5)
+  JC       Random packets per handshake, 0 to 32 (default 3)
+  JMIN     Minimum random packet size in bytes (default 50)
+  JMAX     Maximum random packet size in bytes (default 400)
+  MODE     wg (default) or awg. For awg supply CLIENT_PUBLIC_KEY and
+           SERVER_PUBLIC_KEY and match the server's S1-S4 and H1-H4.
+
+Point the router peer at LISTEN. Keep the real server reachable via WAN.
+Never supply private keys or preshared keys to the relay.";
 
 fn get(name: &str, default: &str) -> String {
     env::var(name)
@@ -52,7 +55,7 @@ struct Relay {
     profile: Profile,
     count: usize,
     sizes: Range,
-    rng: File,
+    rng: platform::Random,
     last_burst: Option<Instant>,
 }
 impl Relay {
@@ -103,7 +106,7 @@ impl Relay {
             profile: Profile::parse(profile, specs.each_ref().map(String::as_str))?,
             count,
             sizes: Range(min as u32, max as u32),
-            rng: File::open("/dev/urandom").map_err(|e| format!("random source: {e}"))?,
+            rng: platform::random_source().map_err(|e| format!("random source: {e}"))?,
             last_burst: None,
         })
     }
@@ -137,24 +140,11 @@ impl Relay {
     }
     fn run(&mut self, sockets: [UdpSocket; 2]) -> io::Result<()> {
         let mut buf = vec![0u8; 65536 + HEADROOM];
-        let mut fds = sockets.each_ref().map(|s| PollFd {
-            fd: s.as_raw_fd(),
-            events: 1,
-            revents: 0,
-        });
         let mut last_error: Option<Instant> = None;
         loop {
-            // SAFETY: the array holds two valid Linux pollfd records. Both sockets
-            // outlive this call and poll does not retain the pointer.
-            if unsafe { poll(fds.as_mut_ptr(), 2, -1) } < 0 {
-                let e = io::Error::last_os_error();
-                if e.kind() == ErrorKind::Interrupted {
-                    continue;
-                }
-                return Err(e);
-            }
+            let ready = platform::wait(&sockets)?;
             for i in 0..2 {
-                if fds[i].revents == 0 {
+                if !ready[i] {
                     continue;
                 }
                 let offset = if i == 0 { HEADROOM } else { 0 };
@@ -218,8 +208,20 @@ fn start() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 fn main() {
+    let mut args = env::args_os().skip(1);
+    if let Some(arg) = args.next() {
+        match (arg.to_str(), args.next()) {
+            (Some("-h" | "--help"), None) => println!("{HELP}"),
+            (Some("-V" | "--version"), None) => println!("wgrelay {}", env!("CARGO_PKG_VERSION")),
+            _ => {
+                eprintln!("wgrelay: invalid arguments. Use --help for usage.");
+                std::process::exit(2);
+            }
+        }
+        return;
+    }
     if let Err(e) = start() {
-        eprintln!("wgrelay: {e}");
+        eprintln!("wgrelay: {e}. Use --help for settings.");
         std::process::exit(1)
     }
 }

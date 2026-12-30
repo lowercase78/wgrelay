@@ -1,6 +1,5 @@
 //! Optional UDP datagrams sent before a handshake, using the same server socket.
 use std::{
-    fs::File,
     io::{self, Read, Write},
     net::UdpSocket,
     time::{SystemTime, UNIX_EPOCH},
@@ -53,7 +52,7 @@ impl Profile {
         }
     }
 
-    pub fn send(&self, sock: &UdpSocket, rng: &mut File) -> io::Result<()> {
+    pub fn send(&self, sock: &UdpSocket, rng: &mut impl Read) -> io::Result<()> {
         let mut buf = [0u8; LIMIT];
         for packet in &self.0 {
             let n = packet.render(&mut buf, rng)?;
