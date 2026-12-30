@@ -1,4 +1,4 @@
-# WGRelay v0.2.0 on MikroTik RouterOS
+# WGRelay v0.3.0 on MikroTik RouterOS
 
 For RouterOS 7.25 and later in the 7.x series, choose **one** installation method.
 
@@ -77,7 +77,7 @@ The installer adds a narrow masquerade rule and drops traffic forwarded from the
 
 ## Manual installation
 
-Download the matching archive and `SHA256SUMS.txt` from the [v0.2.0 release](https://github.com/lowercase78/wgrelay/releases/tag/v0.2.0). Compare the SHA-256 digest on your computer, then upload the tar to `usb1/` using WinBox Files. Confirm the names and root directory below are unused. Ensure RouterOS has DNS configured under `/ip/dns` or set DNS on the container, even with a numeric upstream.
+Download the matching archive and `SHA256SUMS.txt` from the [v0.3.0 release](https://github.com/lowercase78/wgrelay/releases/tag/v0.3.0). Compare the SHA-256 digest on your computer, then upload the tar to `usb1/` using WinBox Files. Confirm the names and root directory below are unused. Ensure RouterOS has DNS configured under `/ip/dns` or set DNS on the container, even with a numeric upstream.
 
 Use a dedicated veth off the LAN bridge. If you have no WAN list, replace `out-interface-list=!WAN` and `out-interface-list=WAN` with `out-interface=!ether1` and `out-interface=ether1` respectively, substituting your uplink. Move the drop rule above static forward accepts and FastTrack before starting the container. Skip the NAT command if an existing rule already covers this flow.
 
@@ -142,7 +142,7 @@ Start the container if stopped. The automatic installer already starts it in sta
 /container/start [find where name="wgrelay"]
 ~~~
 
-Check for a running container and a log line containing `wgrelay 0.2.0 ready` with the expected endpoints and profile. The ping checks local IP reachability only and requires ICMP to be allowed.
+Check for a running container and a log line containing `wgrelay 0.3.0 ready` with the expected endpoints and profile. The ping checks local IP reachability only and requires ICMP to be allowed.
 
 ~~~routeros
 /container/print detail where name="wgrelay"
