@@ -27,7 +27,7 @@
 | --- | --- | --- |
 | `LISTEN` | `192.168.88.10:51820` | آدرس ثابت دستگاهی که WGRelay روی آن اجرا می‌شود و یک پورت UDP آزاد روی آن |
 | `CLIENT` | `192.168.88.1:13231` | آدرس مبدأ روتر در مسیر میزبان و پورت `listen-port` اینترفیس WireGuard |
-| `SERVER` | `203.0.113.10:51820` | آدرس و پورت واقعی سرور VPN. آدرس این مثال برای مستندسازی رزرو شده است. |
+| `SERVER` | `vpn.example.org:51820` | دامنه یا IP و پورت واقعی سرور VPN. دامنهٔ نمونه را با دامنهٔ سرور خودتان جایگزین کنید. |
 
 بهتر است پورت `LISTEN` را با پورت سرور یکسان انتخاب کنید تا روی Peer فقط آدرس را تغییر دهید. اگر پورت سرور کمتر از ۱۰۲۴ است، می‌توانید برای `LISTEN` از پورت ۵۱۸۲۰ استفاده کنید.
 
@@ -45,7 +45,7 @@ docker run -d --name wgrelay --network host \
   --security-opt=no-new-privileges:true \
   -e LISTEN=192.168.88.10:51820 \
   -e CLIENT=192.168.88.1:13231 \
-  -e SERVER=203.0.113.10:51820 \
+  -e SERVER=vpn.example.org:51820 \
   -e MODE=wg -e PROFILE=stun -e JC=3 \
   ghcr.io/lowercase78/wgrelay:0.3.0
 
@@ -59,6 +59,8 @@ docker logs --tail 20 wgrelay
 برای ساخت ایمیج از کد منبع، در پوشهٔ حاوی `Dockerfile` دستور `docker build -t wgrelay:local .` را اجرا کنید. در دستور بالا نیز نام ایمیج را به `wgrelay:local` تغییر دهید.
 
 برای توقف و اجرای مجدد از `docker stop wgrelay` و `docker start wgrelay` استفاده کنید. اگر متغیرها را تغییر داده‌اید، پس از توقف با `docker rm wgrelay` کانتینر قبلی را حذف و دستور `docker run` را با مقادیر جدید اجرا کنید. در این فاصله ارتباط تونل قطع می‌شود.
+
+در داکر و فایل اجرایی، `SERVER` دامنه همراه پورت را می‌پذیرد، مانند `vpn.example.org:51820`. برنامه در هر بار شروع فقط یک‌بار DNS را بررسی و اولین آدرس قابل‌استفاده را انتخاب می‌کند. IP انتخاب‌شده در پیام `ready` دیده می‌شود. اگر IP دامنه تغییر کرد، مسیر WAN و قوانین فایروال مربوط به IP جدید را اصلاح و برنامه یا کانتینر را دوباره راه‌اندازی کنید. دسترسی به DNS و سرور VPN باید از WAN برقرار بماند.
 
 ## روش دوم – فایل اجرایی بدون داکر
 
@@ -84,7 +86,7 @@ chmod +x "$bin"
 "$bin" --version
 "$bin" --help
 LISTEN=192.168.88.10:51820 CLIENT=192.168.88.1:13231 \
-SERVER=203.0.113.10:51820 MODE=wg PROFILE=stun JC=3 "$bin"
+SERVER=vpn.example.org:51820 MODE=wg PROFILE=stun JC=3 "$bin"
 ~~~
 
 </div>
@@ -101,7 +103,7 @@ $bin = '.\wgrelay-windows-amd64.exe'
 & $bin --help
 $env:LISTEN = '192.168.88.10:51820'
 $env:CLIENT = '192.168.88.1:13231'
-$env:SERVER = '203.0.113.10:51820'
+$env:SERVER = 'vpn.example.org:51820'
 $env:MODE = 'wg'
 $env:PROFILE = 'stun'
 $env:JC = '3'
@@ -116,27 +118,29 @@ $env:JC = '3'
 
 این روش برای RouterOS از نسخهٔ ۷٫۲۵ به بعد در شاخهٔ ۷ است. بستهٔ `container` باید نصب و در `device-mode` فعال باشد. به فضای ذخیره‌سازی قابل‌نوشتن، DNS و HTTPS، فهرست `WAN` شامل رابط اینترنت و زیرشبکهٔ آزاد `172.31.254.0/30` نیاز دارید. مسیر دیسک را با `/file/print` بررسی کنید.
 
-پس از بررسی [اسکریپت نصب](install.rsc)، آدرس IPv4 سرور، پورت سرور، پورت اینترفیس و نام دیسک را اصلاح و کل بلوک را در ترمینال میکروتیک وارد کنید. نصب‌کننده معماری را تشخیص می‌دهد و تنظیمات Peer را دست‌نخورده می‌گذارد.
+پس از بررسی [اسکریپت نصب](install.rsc)، دامنه یا IPv4 سرور، پورت سرور، پورت اینترفیس و نام دیسک را اصلاح و کل بلوک را در ترمینال میکروتیک وارد کنید. در `wgrServer` فقط نام دامنه یا IP بنویسید، بدون `https://` و بدون پورت. پورت را جداگانه در `wgrPort` وارد کنید. نصب‌کننده معماری را تشخیص می‌دهد و تنظیمات Peer را دست‌نخورده می‌گذارد.
 
 <div dir="ltr">
 
 ~~~routeros
 {
-    :global wgrServer "203.0.113.10"
+    :global wgrServer "vpn.example.org"
     :global wgrPort 51820
     :global wgrClientPort 13231
     :global wgrStorage "usb1"
     :global wgrProfile "stun"
     :global wgrArch "auto"
     :global wgrJc 3
-    /tool/fetch url="https://raw.githubusercontent.com/lowercase78/wgrelay/v0.3.0/install.rsc" check-certificate=yes http-max-redirect-count=0 dst-path="wgrelay-0.3.0.rsc" output=file
-    /import file-name="wgrelay-0.3.0.rsc"
+    /tool/fetch url="https://raw.githubusercontent.com/lowercase78/wgrelay/2548b3a433a039ddf38f07570ca4e0e1a9af07a6/install.rsc" check-certificate=yes http-max-redirect-count=0 dst-path="wgrelay-install.rsc" output=file
+    /import file-name="wgrelay-install.rsc"
 }
 ~~~
 
 </div>
 
 وضعیت را با `/container/print detail` و `/log/print where topics~"container"` بررسی کنید. در این روش آدرس رله `172.31.254.2` است. پورت محلی همان پورت سرور است، مگر اینکه پورت سرور کمتر از ۱۰۲۴ باشد که در این صورت پورت محلی ۵۱۸۲۰ خواهد بود.
+
+برای دامنه، نصب‌کننده پیش از هر تغییری از DNS روتر یک پاسخ IPv4 می‌گیرد. اگر DNS خطا بدهد یا آدرس معتبر نباشد، نصب متوقف می‌شود. همان IP عددی در `SERVER` و قانون NAT ذخیره می‌شود تا مقصد هر دو یکسان بماند. اگر دامنه چند پاسخ داشته باشد، یک IP انتخاب می‌شود. تغییر IP دامنه به‌صورت خودکار دنبال نمی‌شود و راه‌اندازی دوبارهٔ این کانتینر هم IP ذخیره‌شده را عوض نمی‌کند. برای تغییر آن، [IP سرور، NAT و مسیرهای WAN را با هم به‌روز کنید](RouterOS.md#server-domains-and-address-changes). از اسکریپت بلوک بالا استفاده کنید. اسکریپت داخل بستهٔ اولیهٔ نسخهٔ `v0.3.0` فقط IPv4 می‌پذیرد.
 
 ## انتخاب پروفایل و حالت سرور
 

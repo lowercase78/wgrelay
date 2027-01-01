@@ -18,7 +18,7 @@ The MikroTik does not need container support for this setup. Give the other devi
 | --- | --- | --- |
 | `LISTEN` | `192.168.88.10:51820` | LAN IP assigned to the device running WGRelay and a free UDP port, preferably the original server port if it is at least 1024 |
 | `CLIENT` | `192.168.88.1:13231` | MikroTik source IP toward that device and the WireGuard **interface listen port** |
-| `SERVER` | `203.0.113.10:51820` | Original VPN server address and UDP port. This example IP is reserved for documentation. |
+| `SERVER` | `vpn.example.org:51820` | Original VPN server hostname or IP and UDP port. Replace this example domain with your server. |
 
 **Replace the three endpoints before running.** Keep traffic from the relay device to the real server routed through the WAN, including when the tunnel supplies the router's default route. Restrict incoming UDP on the host's relay port to your router. Do not forward it from the internet.
 
@@ -30,7 +30,7 @@ docker run -d --name wgrelay --network host \
   --security-opt=no-new-privileges:true \
   -e LISTEN=192.168.88.10:51820 \
   -e CLIENT=192.168.88.1:13231 \
-  -e SERVER=203.0.113.10:51820 \
+  -e SERVER=vpn.example.org:51820 \
   -e MODE=wg -e PROFILE=stun -e JC=3 \
   ghcr.io/lowercase78/wgrelay:0.3.0
 
@@ -38,6 +38,8 @@ docker logs --tail 20 wgrelay
 ~~~
 
 Look for `wgrelay 0.3.0 ready`. [Switch your router peer](#connect-to-a-separate-device) only after checking that line. To change settings, stop and remove this container with `docker stop wgrelay` and `docker rm wgrelay`, then run the command again with updated values. For an unchanged configuration use `docker restart wgrelay`.
+
+`SERVER` accepts a hostname such as `vpn.example.org:51820` in Docker and standalone executables. DNS resolves once each time the program starts, selecting the first usable address returned by the host resolver. Check the selected IP in the ready log. After a DNS change, update any WAN route or firewall exceptions for that IP and restart the relay. DNS and the VPN server must remain reachable through the WAN.
 
 ### Load an archive or build locally
 
@@ -64,7 +66,7 @@ chmod +x "$bin"
 "$bin" --help
 "$bin" --version
 LISTEN=192.168.88.10:51820 CLIENT=192.168.88.1:13231 \
-SERVER=203.0.113.10:51820 MODE=wg PROFILE=stun JC=3 "$bin"
+SERVER=vpn.example.org:51820 MODE=wg PROFILE=stun JC=3 "$bin"
 ~~~
 
 ### Windows PowerShell
@@ -75,7 +77,7 @@ $bin = '.\wgrelay-windows-amd64.exe'
 & $bin --version
 $env:LISTEN = '192.168.88.10:51820'
 $env:CLIENT = '192.168.88.1:13231'
-$env:SERVER = '203.0.113.10:51820'
+$env:SERVER = 'vpn.example.org:51820'
 $env:MODE = 'wg'
 $env:PROFILE = 'stun'
 $env:JC = '3'
@@ -100,24 +102,26 @@ Send traffic through the tunnel and repeat the second command. Check for a recen
 Use a local management session. This example assumes RouterOS 7.25 or later in the 7.x series, the matching **container** package, containers enabled in device mode, a writable disk, working DNS and HTTPS, a WAN interface list containing the uplink, and a free `172.31.254.0/30` subnet. [Check routing first](RouterOS.md#record-the-peer-and-check-routing). The real server IP must go through the WAN even when the tunnel is active.
 
 1. Save the peer's original endpoint address and port. Find the **interface listen port** with `/interface/wireguard/print proplist=name,listen-port` and your storage path with `/file/print`.
-2. Replace `203.0.113.10` with the real **server IPv4 address**. Set the server port, router listen port and storage path to match your setup. Choose `stun`, `sip`, `quic`, `dns` or `none`. The installer rejects the example IP.
+2. Replace `vpn.example.org` with the real **server domain or IPv4 address**. Enter only the hostname in `wgrServer`, without `https://` or a port. Set the server port separately in `wgrPort`, plus the router listen port and storage path. Choose `stun`, `sip`, `quic`, `dns` or `none`.
 3. Review [install.rsc](install.rsc), then paste this whole block. It starts the relay in standard WireGuard mode and leaves all peers unchanged.
 
 ~~~routeros
 {
-    :global wgrServer "203.0.113.10"
+    :global wgrServer "vpn.example.org"
     :global wgrPort 51820
     :global wgrClientPort 13231
     :global wgrStorage "usb1"
     :global wgrProfile "stun"
     :global wgrArch "auto"
     :global wgrJc 3
-    /tool/fetch url="https://raw.githubusercontent.com/lowercase78/wgrelay/v0.3.0/install.rsc" check-certificate=yes http-max-redirect-count=0 dst-path="wgrelay-0.3.0.rsc" output=file
-    /import file-name="wgrelay-0.3.0.rsc"
+    /tool/fetch url="https://raw.githubusercontent.com/lowercase78/wgrelay/2548b3a433a039ddf38f07570ca4e0e1a9af07a6/install.rsc" check-certificate=yes http-max-redirect-count=0 dst-path="wgrelay-install.rsc" output=file
+    /import file-name="wgrelay-install.rsc"
 }
 ~~~
 
 The installer selects ARM64, ARMv7, ARMv5 or AMD64 and downloads one image over HTTPS from a pinned Git commit. It checks the byte count before extraction. For a manual SHA-256 check, use the [release archives and checksums](https://github.com/lowercase78/wgrelay/releases/tag/v0.3.0). The script adds a dedicated veth, a source NAT rule for your server and a rule that prevents forwarding from the veth to non-WAN interfaces. [Check firewall rules and routing](RouterOS.md#record-the-peer-and-check-routing) before switching.
+
+For a domain, the installer asks RouterOS DNS for one IPv4 answer before making changes. It validates the result and stores that same numeric IP in `SERVER` and the NAT rule. Multiple DNS answers produce one selected IP, with no automatic refresh. Restarting this installed container keeps the stored IP. If DNS changes, [update the installed server IP, NAT and WAN exceptions](RouterOS.md#server-domains-and-address-changes). Use the installer linked above for domain support. The installer bundled in the original v0.3.0 release accepts IPv4 addresses only.
 
 ### Connect your peer
 
@@ -158,7 +162,7 @@ These variables work in Docker, RouterOS and standalone processes. Use uppercase
 | --- | --- | --- |
 | `LISTEN` | Required | Exact container IP and UDP port, e.g. `172.31.254.2:51820`. Use a port above 1023 for the non-root image. |
 | `CLIENT` | Required | Fixed router source IP and interface **listen port**, e.g. `172.31.254.1:13231`. Must use the same address family as LISTEN. |
-| `SERVER` | Required | Remote IP or hostname and port. IPv6 uses brackets. Resolves once at startup and selects the first usable address. Prefer a fixed IP for WAN route exceptions. |
+| `SERVER` | Required | Remote IP or hostname and port, e.g. `vpn.example.org:51820`. IPv6 uses brackets. Resolves once at startup and selects the first usable address. The RouterOS installer resolves an IPv4 address during installation and stores that IP here. |
 | `MODE` | `wg` | `wg` or `awg`. Standard mode rejects H/S settings. |
 | `PROFILE` | `none` | `none`, `quic` (1200 bytes), `dns` (34 bytes), `stun` (20 bytes), `sip` or `custom`. Independent of JC. |
 | `JC` | 3 | Number of random datagrams per local initiation, 0–32. |
@@ -173,7 +177,7 @@ Templates are sent in I1 through I5 order, skipping blanks. The random JC packet
 
 ## Compatibility and operational limits
 
-- One instance per router peer. Each instance needs a distinct local endpoint. Both UDP legs are connected to specific peers. Keep the container network isolated and the real upstream outside the tunnel. A change to dynamic DNS, the router listen port or upstream endpoint requires a restart or configuration update.
+- One instance per router peer. Each instance needs a distinct local endpoint. Both UDP legs are connected to specific peers. Keep the container network isolated and the real upstream outside the tunnel. DNS changes need a restart when `SERVER` contains a hostname, or a configuration update when it contains a numeric IP, including installer-created RouterOS containers. Update matching WAN rules too.
 - Supports the S1–S4/H1–H4 framing used by AmneziaWG with compatible server settings. H ranges must be disjoint. Padded sizes `148+S1`, `92+S2` and `64+S3` must differ. Old profiles may omit S3 and S4. AWG 3 header protection, random trailers, relay tails and custom encrypted content padding are outside this implementation. Check the server configuration before using it.
 - The relay verifies and updates handshake MAC1 in AWG mode. It handles the most recent outstanding cookie challenge per direction using the public-key-derived cookie key. A restart loses transient cookie state. Neither mode decrypts tunnel payloads. Only the endpoints hold the WireGuard session keys.
 - S4 adds bytes to every data packet. Reserve that space in the tunnel MTU. Leave room for the UDP/IP headers when selecting JMAX and padding. QUIC-style preambles need at least 1200 bytes of UDP payload capacity. Keep JC and S4 small on constrained devices.

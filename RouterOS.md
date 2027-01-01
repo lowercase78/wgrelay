@@ -57,6 +57,8 @@ Save the peer's **original endpoint address and port** for rollback. Check that 
 
 The installer reuses the upstream port for `LISTEN` so you can change only the peer address. For upstream ports below 1024 it uses local port 51820 to avoid privileged ports in the container. In this case, change both endpoint fields on the peer. Keep `SERVER` and the WAN rules on the real upstream port.
 
+The current [terminal installer](README.md#install-from-the-mikrotik-terminal) also accepts `:global wgrServer "vpn.example.org"`. Use your real domain without a scheme or port, and set `wgrPort` separately. RouterOS must be able to resolve an IPv4 address for it through the WAN.
+
 **Prevent a routing loop.** The packet from `172.31.254.2` to the real server is forwarded traffic. An existing WAN exception in the router's output chain alone cannot route it. For a full tunnel, ensure the server IP has an active WAN route in the routing table used for veth traffic. For example, if that table is `main` and no such exception exists, replace the gateway in this example with your actual WAN next hop before adding it.
 
 ~~~routeros
@@ -74,6 +76,26 @@ Exclude this flow from rules that mark it for VPN routing. Keep the router-to-co
 Keep all other access from the container to the router and LAN blocked. Do not add any public port forwarding to the container. If the firewall allows forwarding by default, explicitly restrict new flows from the veth to the selected server and drop new forwarded traffic to the veth. Place these restrictions ahead of any general allow rules.
 
 The installer adds a narrow masquerade rule and drops traffic forwarded from the veth outside the WAN list. It leaves your routes and allow rules unchanged. Include only actual uplinks in `WAN`. If the server IP or port changes later, update the corresponding NAT, routing and firewall settings too.
+
+## Server domains and address changes
+
+For a domain, the installer resolves one IPv4 address using RouterOS DNS before downloading or changing configuration. It applies the same address checks used for an IPv4 literal, then stores that numeric IP in both `SERVER` and the scoped NAT rule. A domain with several IPv4 answers uses one answer returned by RouterOS. The selected address appears in the installation output and container ready log. DNS failures stop installation before configuration changes.
+
+There is no automatic DNS refresh. Restarting an installer-created container keeps the stored numeric IP. To change the domain or follow a changed DNS record on an existing installation, use a local management session and do the following. Re-running the installer over an existing instance is refused.
+
+1. Resolve the new domain with `:put [:resolve domain-name="vpn.example.org" type=ipv4]`, or obtain the new server IPv4 address from your provider. Check that the selected IP belongs to your VPN server and is reachable through the WAN.
+2. Stop the container with `/container/stop [find where name="wgrelay"]` and use `/container/print detail where name="wgrelay"` to wait until it shows stopped.
+3. Update `SERVER` and the matching NAT rule to the same numeric IP, keeping the real upstream port. Replace `203.0.113.20` and `51820` in the example below. Inspect the matching entries first if you have adapted the installation.
+
+~~~routeros
+/container/envs/set [find where list="wgrelay" and key="SERVER"] value="203.0.113.20:51820"
+/ip/firewall/nat/set [find where chain="srcnat" and comment="wgrelay" and src-address=172.31.254.2] dst-address=203.0.113.20 dst-port=51820
+~~~
+
+4. Update any WAN host route, routing exclusions and firewall rules that refer to the old server IP or port. Preserve their WAN gateway and routing table. Keep the DNS server reachable through the WAN too.
+5. Start with `/container/start [find where name="wgrelay"]`, check the new IP in the ready log and verify a fresh tunnel handshake. The peer still points at `172.31.254.2`.
+
+Docker and standalone executables can receive `SERVER=vpn.example.org:51820` directly. They resolve the hostname once per process start and select the first usable address. Restart them after DNS changes and adjust WAN exceptions to match the chosen IP. For this RouterOS setup, retaining a numeric `SERVER` keeps it synchronized with the installer’s destination-specific NAT rule.
 
 ## Manual installation
 
