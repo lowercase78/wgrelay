@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Check CLI, UDP framing and source filtering independently of the tunnel tests."""
 import os
+import queue
 import re
+import select
 import socket
 import subprocess
 import sys
+import threading
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -46,6 +49,69 @@ def no_data(sock):
         sock.settimeout(2)
 
 
+def ready(proc):
+    lines = queue.Queue()
+    threading.Thread(target=lambda: lines.put(proc.stderr.readline()), daemon=True).start()
+    try:
+        line = lines.get(timeout=10)
+    except queue.Empty:
+        proc.kill()
+        raise AssertionError('relay did not report readiness within 10 seconds')
+    assert b'ready' in line, line
+
+
+def exercise_hostname(binary):
+    with ExitStack() as stack:
+        def port(family=socket.AF_INET, address='127.0.0.1', number=0):
+            sock = stack.enter_context(socket.socket(family, socket.SOCK_DGRAM))
+            if family == socket.AF_INET6:
+                sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            sock.bind((address, number))
+            sock.settimeout(2)
+            return sock
+
+        client, temp = port(), port()
+        local = temp.getsockname()
+        # Listen on each localhost address so the test accepts the resolver's
+        # IPv4/IPv6 ordering on Windows, macOS and Linux.
+        servers = []
+        addresses = set()
+        server_port = 0
+        for family, _, _, _, address in socket.getaddrinfo(
+                'localhost', 0, type=socket.SOCK_DGRAM):
+            if (family, address[0]) in addresses:
+                continue
+            addresses.add((family, address[0]))
+            server = port(family, address[0], server_port)
+            servers.append(server)
+            server_port = server.getsockname()[1]
+        assert servers, 'localhost has no usable addresses'
+        settings = environment(CLIENT=endpoint(client), LISTEN=endpoint(temp),
+                               SERVER=f'localhost:{server_port}', PROFILE='none', JC='0')
+        temp.close()
+        proc = stack.enter_context(subprocess.Popen([binary], env=settings, stderr=subprocess.PIPE))
+        stack.callback(proc.kill)
+        ready(proc)
+        initiation = bytes([1]) + bytes(147)
+        client.sendto(initiation, local)
+        received, _, _ = select.select(servers, [], [], 2)
+        assert len(received) == 1, 'hostname endpoint did not receive the initiation'
+        server = received[0]
+        data, remote = server.recvfrom(2048)
+        assert data == initiation, data
+        response = bytes([2]) + bytes(91)
+        server.sendto(response, remote)
+        assert client.recvfrom(2048) == (response, local)
+        print('PASS hostname endpoint and bidirectional UDP')
+
+    # An overlong DNS label fails locally without requiring public DNS access.
+    settings['SERVER'] = 'x' * 256 + '.invalid:51820'
+    result = subprocess.run([binary], env=settings, capture_output=True, timeout=10)
+    assert result.returncode == 1 and b'SERVER requires a resolvable host:port' in result.stderr, result
+    assert b'ready' not in result.stderr, result
+    print('PASS hostname resolution failure')
+
+
 def exercise(binary, profile):
     with ExitStack() as stack:
         def port():
@@ -62,8 +128,7 @@ def exercise(binary, profile):
             settings.update(I1='<b 0x1234>', I5='<b 0xabcd>')
         proc = stack.enter_context(subprocess.Popen([binary], env=settings, stderr=subprocess.PIPE))
         stack.callback(proc.kill)
-        line = proc.stderr.readline()
-        assert b'ready' in line, line
+        ready(proc)
         hs = bytes([1]) + bytes(147)
         other.sendto(hs, local)
         client.sendto(hs[:-1], local)
@@ -116,6 +181,7 @@ def exercise(binary, profile):
 if __name__ == '__main__':
     path = Path(sys.argv[1]).resolve()
     exercise_cli(path)
+    exercise_hostname(path)
     for name in ('quic', 'dns', 'stun', 'sip', 'custom'):
         exercise(path, name)
     for values in (dict(MODE='wg', H1='1'), dict(PROFILE='custom'), dict(MODE='awg'),

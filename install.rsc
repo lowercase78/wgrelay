@@ -1,6 +1,7 @@
 # WGRelay v0.3.0 for RouterOS 7.25+. See README.md for the paste block.
 # Installs one standard WireGuard relay. Leaves peers, routes and keys alone.
 # Requires an existing WAN list, a free 172.31.254.0/30, and a WAN route to the server.
+# wgrServer accepts IPv4 or a DNS name. DNS is resolved once and pinned to IPv4.
 {
     :global wgrServer
     :global wgrPort
@@ -10,8 +11,15 @@
     :global wgrArch
     :global wgrJc
 
-    :local wgrIP [:toip $wgrServer]
-    :if ([:typeof $wgrIP] != "ip") do={ :error "Set wgrServer to your server IPv4 address" }
+    :local wgrServerName [:tostr $wgrServer]
+    :if (([:len $wgrServerName] = 0) || ([:len $wgrServerName] > 254) || !($wgrServerName ~ "^[A-Za-z0-9.-]+\$")) do={ :error "Set wgrServer to an IPv4 address or DNS name without a port or URL" }
+    :local wgrIP [:toip $wgrServerName]
+    :if ([:typeof $wgrIP] != "ip") do={
+        :onerror wgrDNSError in={
+            :set wgrIP [:resolve domain-name=$wgrServerName type=ipv4]
+        } do={ :error ("Cannot resolve wgrServer to IPv4. Check /ip/dns and WAN access. " . $wgrDNSError) }
+    }
+    :if ([:typeof $wgrIP] != "ip") do={ :error "wgrServer requires an IPv4 address or a DNS name with an A record" }
     :if (($wgrIP in 192.0.2.0/24) || ($wgrIP in 198.51.100.0/24) || ($wgrIP in 203.0.113.0/24)) do={ :error "Replace the example wgrServer with your real server IP" }
     :if (($wgrIP in 0.0.0.0/8) || ($wgrIP in 127.0.0.0/8) || ($wgrIP in 169.254.0.0/16) || ($wgrIP in 172.31.254.0/30) || ($wgrIP in 224.0.0.0/3)) do={ :error "Invalid upstream wgrServer" }
     :if (([:typeof $wgrPort] != "num") || ($wgrPort < 1) || ($wgrPort > 65535)) do={ :error "Set wgrPort to the server UDP port, 1 to 65535" }
@@ -66,6 +74,7 @@
         :if (($wgrHost in 172.31.254.0/30) || (($wgrHost & $wgrMask) = (172.31.254.1 & $wgrMask))) do={ :error "Address overlap with 172.31.254.0/30. See RouterOS.md" }
     }
     :if ([:len [/ip/route/find where dst-address in 172.31.254.0/30]] > 0) do={ :error "An existing route uses 172.31.254.0/30 or a subnet" }
+    :put ("Upstream " . $wgrServerName . " -> " . [:tostr $wgrIP] . ":" . $wgrPort . " (pinned at installation). Use this IP for WAN route exceptions.")
 
     # Use the immutable images-v0.3.0 commit. GitHub release redirects can exceed RouterOS HTTP header limits.
     :local wgrURL ("https://raw.githubusercontent.com/lowercase78/wgrelay/2328332cfcc1157f0260204cd2c052706762a179/wgrelay-" . $wgrImage . ".tar")
