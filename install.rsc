@@ -77,7 +77,7 @@
     :put ("Upstream " . $wgrServerName . " -> " . [:tostr $wgrIP] . ":" . $wgrPort . " (pinned at installation). Use this IP for WAN route exceptions.")
 
     # Use the immutable images-v0.4.0 commit. GitHub release redirects can exceed RouterOS HTTP header limits.
-    :local wgrURL ("https://raw.githubusercontent.com/lowercase78/wgrelay/38d0bd6d6dc13c38436da4cd54b5060bef824a24/wgrelay-" . $wgrImage . ".tar")
+    :local wgrURL ("https://raw.githubusercontent.com/lowercase78/wgrelay/20c174478f817bbbcf8aec8932062ad19047ef67/wgrelay-" . $wgrImage . ".tar")
     :local wgrBytes 0
     :if ($wgrImage = "amd64") do={ :set wgrBytes 512000 }
     :if ($wgrImage = "arm64") do={ :set wgrBytes 440320 }
