@@ -1,4 +1,4 @@
-# WGRelay v0.3.0 for RouterOS 7.25+. See README.md for the paste block.
+# WGRelay v0.4.0 for RouterOS 7.25+. See README.md for the paste block.
 # Installs one standard WireGuard relay. Leaves peers, routes and keys alone.
 # Requires an existing WAN list, a free 172.31.254.0/30, and a WAN route to the server.
 # wgrServer accepts IPv4 or a DNS name. DNS is resolved once and pinned to IPv4.
@@ -53,7 +53,7 @@
     # Refuse to overwrite an existing installation, image or root directory.
     :if (([:len [:tostr $wgrStorage]] = 0) || ($wgrStorage ~ "^/|[.][.]|//|/\$")) do={ :error "Use a mounted path like usb1 without a leading or trailing slash" }
     :local wgrRoot ($wgrStorage . "/wgrelay")
-    :local wgrFile ($wgrStorage . "/wgrelay-0.3.0-" . $wgrImage . ".tar")
+    :local wgrFile ($wgrStorage . "/wgrelay-0.4.0-" . $wgrImage . ".tar")
     :if ([:len [/file/find where name=$wgrStorage]] = 0) do={ :error "Storage not found. Check /file/print and wgrStorage" }
     :if ([:len [/file/find where name=$wgrRoot or name=$wgrFile]] > 0) do={ :error "WGRelay storage paths already exist. Check Files" }
     :if ([:len [/container/find where name="wgrelay" or root-dir=$wgrRoot]] > 0) do={ :error "Container name or root directory in use" }
@@ -76,13 +76,13 @@
     :if ([:len [/ip/route/find where dst-address in 172.31.254.0/30]] > 0) do={ :error "An existing route uses 172.31.254.0/30 or a subnet" }
     :put ("Upstream " . $wgrServerName . " -> " . [:tostr $wgrIP] . ":" . $wgrPort . " (pinned at installation). Use this IP for WAN route exceptions.")
 
-    # Use the immutable images-v0.3.0 commit. GitHub release redirects can exceed RouterOS HTTP header limits.
-    :local wgrURL ("https://raw.githubusercontent.com/lowercase78/wgrelay/2328332cfcc1157f0260204cd2c052706762a179/wgrelay-" . $wgrImage . ".tar")
+    # Use the immutable images-v0.4.0 commit. GitHub release redirects can exceed RouterOS HTTP header limits.
+    :local wgrURL ("https://raw.githubusercontent.com/lowercase78/wgrelay/38d0bd6d6dc13c38436da4cd54b5060bef824a24/wgrelay-" . $wgrImage . ".tar")
     :local wgrBytes 0
     :if ($wgrImage = "amd64") do={ :set wgrBytes 512000 }
     :if ($wgrImage = "arm64") do={ :set wgrBytes 440320 }
-    :if ($wgrImage = "armv7") do={ :set wgrBytes 471040 }
-    :if ($wgrImage = "armv5") do={ :set wgrBytes 450560 }
+    :if ($wgrImage = "armv7") do={ :set wgrBytes 481280 }
+    :if ($wgrImage = "armv5") do={ :set wgrBytes 460800 }
     :put ("Downloading " . $wgrURL)
     /tool/fetch url=$wgrURL dst-path=$wgrFile check-certificate=yes http-max-redirect-count=0 output=file
     :if ([:len [/file/find where name=$wgrFile]] != 1) do={ :error "Image download failed" }
