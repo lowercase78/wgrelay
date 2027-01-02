@@ -174,11 +174,18 @@ func exercise(t trial, duration time.Duration, latencySamples int, ticks float64
 		target = reserved.LocalAddr().(*net.UDPAddr)
 		reserved.Close()
 		settings := map[string]string{"LISTEN": target.String(), "CLIENT": client.LocalAddr().String(), "SERVER": server.LocalAddr().String(), "PROFILE": "none", "JC": "0", "MODE": "wg"}
-		if t.scenario == "awg" {
+		if t.scenario == "awg" || t.scenario == "awg3" {
 			settings["MODE"] = "awg"
 			key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{42}, 32))
 			settings["CLIENT_PUBLIC_KEY"], settings["SERVER_PUBLIC_KEY"] = key, key
 			settings["H4"], settings["S4"] = "1000-2000", "32"
+		}
+		if t.scenario == "awg3" {
+			for i := 1; i <= 4; i++ {
+				settings[fmt.Sprintf("S%d", i)] = "32"
+			}
+			settings["HEADER_PROTECTION_KEY"] = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{17}, 32))
+			settings["RANDOM_TRAILERS"] = "true"
 		}
 		process = exec.Command(t.variant.binary)
 		process.Env = config(settings)
@@ -316,7 +323,7 @@ func main() {
 	out := flag.String("out", "benchmark.json", "JSON output file")
 	sizes := flag.String("sizes", "64,1200,1400", "comma separated transport UDP payload sizes")
 	rates := flag.String("rates", "25000,100000", "comma separated offered packets per second")
-	scenarios := flag.String("scenarios", "wg,awg", "wg,awg or both; awg adds S4=32 and ranged H4")
+	scenarios := flag.String("scenarios", "wg,awg", "comma separated wg,awg,awg3; awg3 needs a compatible relay")
 	repetitions := flag.Int("repetitions", 3, "repeated trials per configuration")
 	duration := flag.Duration("duration", 2*time.Second, "offered traffic duration per trial")
 	latency := flag.Int("latency-samples", 300, "sequential RTT samples per trial")
@@ -363,7 +370,7 @@ func main() {
 	}
 	var trials []trial
 	for _, scenario := range strings.Split(*scenarios, ",") {
-		if scenario != "wg" && scenario != "awg" {
+		if scenario != "wg" && scenario != "awg" && scenario != "awg3" {
 			panic("unknown scenario")
 		}
 		for _, size := range ints(*sizes) {

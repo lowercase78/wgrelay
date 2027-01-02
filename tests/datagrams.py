@@ -185,7 +185,10 @@ if __name__ == '__main__':
     for name in ('quic', 'dns', 'stun', 'sip', 'custom'):
         exercise(path, name)
     for values in (dict(MODE='wg', H1='1'), dict(PROFILE='custom'), dict(MODE='awg'),
-                   dict(JMIN='100', JMAX='2'), dict(JC='33'), dict(PRIVATE_KEY='dummy')):
+                   dict(JMIN='100', JMAX='2'), dict(JC='33'), dict(PRIVATE_KEY='dummy'),
+                   dict(HEADER_PROTECTION_KEY='bad'), dict(RANDOM_TRAILERS='true'),
+                   dict(MODE='awg', RANDOM_TRAILERS='invalid'),
+                   dict(MODE='awg', HEADER_PROTECTION_KEY='bad')):
         r = subprocess.run([path], env=environment(**values), capture_output=True, timeout=10)
         assert r.returncode == 1 and b'LISTEN' not in r.stderr, r
     print('PASS invalid configurations')

@@ -195,6 +195,58 @@ mod tests {
         assert!(Wire::new([0; 4], [r; 4], None).is_err());
     }
     #[test]
+    fn protected_trailers_are_trimmed_only_on_inbound_handshakes() {
+        let protection = || Protection::parse(&"11".repeat(32)).unwrap();
+        assert!(Wire::new([11; 4], normal(), None)
+            .unwrap()
+            .configure(protection(), true)
+            .is_err());
+        for (index, size) in SIZE.into_iter().enumerate() {
+            let mut source = Wire::new([12; 4], normal(), None)
+                .unwrap()
+                .configure(protection(), true)
+                .unwrap();
+            let mut plain = vec![7; HEADROOM + size];
+            plain[HEADROOM..HEADROOM + 4].copy_from_slice(&((index + 1) as u32).to_le_bytes());
+            let original = plain[HEADROOM..].to_vec();
+            let mut remote = source
+                .translate(true, &mut plain, &mut io::repeat(8))
+                .unwrap()
+                .unwrap()
+                .1
+                .to_vec();
+            remote.extend_from_slice(&[45; 17]);
+            let mut strict = Wire::new([12; 4], normal(), None)
+                .unwrap()
+                .configure(protection(), false)
+                .unwrap();
+            if index != 3 {
+                assert!(strict
+                    .translate(false, &mut remote.clone(), &mut io::empty())
+                    .unwrap()
+                    .is_none());
+            }
+            let result = source
+                .translate(false, &mut remote, &mut io::empty())
+                .unwrap()
+                .unwrap()
+                .1;
+            if index == 3 {
+                assert_eq!(&result[..size], original);
+                assert_eq!(&result[size..], &[45; 17]);
+            } else {
+                assert_eq!(result, original);
+                let mut local = vec![0; HEADROOM];
+                local.extend_from_slice(result);
+                local.push(3);
+                assert!(source
+                    .translate(true, &mut local, &mut io::empty())
+                    .unwrap()
+                    .is_none());
+            }
+        }
+    }
+    #[test]
     fn keepalive_and_data_round_trip() {
         let mut h = normal();
         h[3] = Range(121, 122);

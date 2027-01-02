@@ -63,6 +63,15 @@ jobs:
             -sizes 64,1200,1400 -rates 25000,100000 -scenarios wg,awg \
             -repetitions 3 -duration 2s -latency-samples 300 \
             -out performance/results.json | tee performance/trials.log
+      - name: Measure AmneziaWG 3 header protection over loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/wgrelay-benchmark" \
+            -relay "candidate=$PWD/performance/candidate" \
+            -sizes 64,1200,1400 -rates 25000,100000 -scenarios awg3 \
+            -repetitions 3 -duration 2s -latency-samples 300 \
+            -out performance/awg3-results.json | tee performance/awg3-trials.log
       - name: Summarize repeated measurements
         if: always()
         shell: bash
@@ -74,18 +83,22 @@ jobs:
           import pathlib
           import statistics
 
-          path = pathlib.Path('performance/results.json')
-          if not path.exists():
+          reports = [json.loads(path.read_text()) for path in (
+              pathlib.Path('performance/results.json'),
+              pathlib.Path('performance/awg3-results.json')) if path.exists()]
+          if not reports:
               raise SystemExit(0)
-          report = json.loads(path.read_text())
           groups = collections.defaultdict(list)
-          for sample in report['samples']:
-              key = (sample['scenario'], sample['packet_bytes'], sample['offered_pps'], sample['variant'])
-              groups[key].append(sample)
+          for report in reports:
+              for sample in report['samples']:
+                  key = (sample['scenario'], sample['packet_bytes'], sample['offered_pps'], sample['variant'])
+                  groups[key].append(sample)
           lines = [
               '## Hosted VM loopback measurements',
               '',
               'Baseline v0.3.0 and candidate were built with the same compiler and release profile on one Ubuntu VM. Trial order is shuffled. Table values are medians across repeated trials.',
+              '',
+              'AmneziaWG 3 measurements compare the protected candidate with direct UDP on the same VM. The baseline has no AmneziaWG 3 header protection support.',
               '',
               'Synthetic transport datagrams exercise relay forwarding. These figures exclude tunnel encryption, physical NICs and internet paths. Loss covers the complete echo round trip. Throughput counts delivered UDP payload bits in one direction. CPU uses one logical core as 100%.',
               '',
