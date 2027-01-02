@@ -1,4 +1,5 @@
 use crate::auth::Auth;
+use crate::awg3::Protection;
 use std::io::{self, Read};
 
 pub const HEADROOM: usize = 1400;
@@ -32,6 +33,8 @@ pub struct Wire {
     pad: [usize; 4],
     headers: [Range; 4],
     auth: Option<[Auth; 2]>,
+    protection: Protection,
+    random_trailers: bool,
 }
 impl Wire {
     pub fn new(
@@ -52,7 +55,25 @@ impl Wire {
                 }
             }
         }
-        Ok(Self { pad, headers, auth })
+        Ok(Self {
+            pad,
+            headers,
+            auth,
+            protection: Protection::parse("")?,
+            random_trailers: false,
+        })
+    }
+    pub fn configure(
+        mut self,
+        protection: Protection,
+        random_trailers: bool,
+    ) -> Result<Self, String> {
+        if protection.enabled() && self.pad.iter().any(|&padding| padding < 12) {
+            return Err("HEADER_PROTECTION_KEY requires S1, S2, S3 and S4 of at least 12".into());
+        }
+        self.protection = protection;
+        self.random_trailers = random_trailers;
+        Ok(self)
     }
     // Local input occupies buf[HEADROOM..]. Remote input starts at zero.
     // Return a borrowed slice so transport packets never need a second copy.
@@ -62,13 +83,26 @@ impl Wire {
         buf: &'a mut [u8],
         rng: &mut impl Read,
     ) -> io::Result<Option<(usize, &'a [u8])>> {
+        let cipher = if !outbound && self.protection.enabled() {
+            if buf.len() < 12 {
+                return Ok(None);
+            }
+            self.protection.cipher(&buf[..12])?
+        } else {
+            None
+        };
         let mut found = None;
         for (i, &size) in SIZE.iter().enumerate() {
             let start = if outbound { HEADROOM } else { self.pad[i] };
-            if buf.len() < start + size || (i != 3 && buf.len() != start + size) {
+            if buf.len() < start + size
+                || (i != 3 && (outbound || !self.random_trailers) && buf.len() != start + size)
+            {
                 continue;
             }
-            let id = u32::from_le_bytes(buf[start..start + 4].try_into().unwrap());
+            let id = match &cipher {
+                Some(cipher) => cipher.type_id(&buf[start..]).unwrap(),
+                None => u32::from_le_bytes(buf[start..start + 4].try_into().unwrap()),
+            };
             let Range(a, b) = self.headers[i];
             if if outbound {
                 id == i as u32 + 1
@@ -82,7 +116,15 @@ impl Wire {
         let Some((i, start)) = found else {
             return Ok(None);
         };
-        let msg = &mut buf[start..];
+        let end = if !outbound && i != 3 {
+            start + SIZE[i]
+        } else {
+            buf.len()
+        };
+        let msg = &mut buf[start..end];
+        if let Some(cipher) = cipher {
+            cipher.apply(msg, i + 1)?;
+        }
         let target = if outbound {
             self.headers[i].pick(rng)?
         } else {
@@ -110,11 +152,14 @@ impl Wire {
             if from != start {
                 rng.read_exact(&mut buf[from..start])?;
             }
+            if let Some(cipher) = self.protection.cipher(&buf[from..start])? {
+                cipher.apply(&mut buf[start..end], i + 1)?;
+            }
             from
         } else {
             start
         };
-        Ok(Some((i + 1, &buf[offset..])))
+        Ok(Some((i + 1, &buf[offset..end])))
     }
 }
 

@@ -90,7 +90,12 @@ mod os {
     }
 }
 
-pub use os::{random_source, Random};
+// Packet padding and header ranges need many small reads. Buffer OS randomness
+// so one syscall supplies multiple datagrams without changing its source.
+pub type Random = io::BufReader<os::Random>;
+pub fn random_source() -> io::Result<Random> {
+    os::random_source().map(|source| io::BufReader::with_capacity(4096, source))
+}
 
 #[repr(C)]
 struct PollFd {

@@ -1,0 +1,116 @@
+name: Virtual performance comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASELINE_COMMIT: 235d3829cf1834e7e90a9215c688e99481cb8337
+      CARGO_INCREMENTAL: '0'
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/go.mod
+          cache-dependency-path: tests/go.sum
+      - name: Record the hosted VM and compiler environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p performance
+          uname -a > performance/kernel.txt
+          lscpu > performance/cpu.txt
+          free -b > performance/memory.txt
+          rustc -Vv > performance/rustc.txt
+          go version > performance/go.txt
+          git rev-parse HEAD > performance/candidate-commit.txt
+          git rev-parse "$BASELINE_COMMIT" > performance/baseline-commit.txt
+          sysctl net.core.rmem_max net.core.wmem_max > performance/socket-limits.txt
+      - name: Build baseline and candidate with the same toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-unknown-linux-musl
+          mkdir -p "$RUNNER_TEMP/wgrelay-baseline"
+          git archive "$BASELINE_COMMIT" | tar -x -C "$RUNNER_TEMP/wgrelay-baseline"
+          CARGO_TARGET_DIR="$RUNNER_TEMP/baseline-target" cargo build --locked --release \
+            --target x86_64-unknown-linux-musl \
+            --manifest-path "$RUNNER_TEMP/wgrelay-baseline/Cargo.toml"
+          CARGO_TARGET_DIR="$RUNNER_TEMP/candidate-target" cargo build --locked --release \
+            --target x86_64-unknown-linux-musl
+          cp "$RUNNER_TEMP/baseline-target/x86_64-unknown-linux-musl/release/wgrelay" performance/baseline
+          cp "$RUNNER_TEMP/candidate-target/x86_64-unknown-linux-musl/release/wgrelay" performance/candidate
+          sha256sum performance/baseline performance/candidate > performance/binary-sha256.txt
+          go build -o "$RUNNER_TEMP/wgrelay-benchmark" tests/benchmark.go
+      - name: Compare direct UDP and both relay versions over loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/wgrelay-benchmark" \
+            -relay "baseline=$PWD/performance/baseline" \
+            -relay "candidate=$PWD/performance/candidate" \
+            -sizes 64,1200,1400 -rates 25000,100000 -scenarios wg,awg \
+            -repetitions 3 -duration 2s -latency-samples 300 \
+            -out performance/results.json | tee performance/trials.log
+      - name: Summarize repeated measurements
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import collections
+          import json
+          import os
+          import pathlib
+          import statistics
+
+          path = pathlib.Path('performance/results.json')
+          if not path.exists():
+              raise SystemExit(0)
+          report = json.loads(path.read_text())
+          groups = collections.defaultdict(list)
+          for sample in report['samples']:
+              key = (sample['scenario'], sample['packet_bytes'], sample['offered_pps'], sample['variant'])
+              groups[key].append(sample)
+          lines = [
+              '## Hosted VM loopback measurements',
+              '',
+              'Baseline v0.3.0 and candidate were built with the same compiler and release profile on one Ubuntu VM. Trial order is shuffled. Table values are medians across repeated trials.',
+              '',
+              'Synthetic transport datagrams exercise relay forwarding. These figures exclude tunnel encryption, physical NICs and internet paths. Loss covers the complete echo round trip. Throughput counts delivered UDP payload bits in one direction. CPU uses one logical core as 100%.',
+              '',
+              '| Mode | UDP bytes | Target pps | Variant | Trials | Mbps | Loss % | CPU % | RSS KiB | RTT p50 us | RTT p95 us |',
+              '| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+          ]
+          def median(rows, field, digits=2):
+              values = [row[field] for row in rows if field in row]
+              return f'{statistics.median(values):.{digits}f}' if values else 'n/a'
+          for (mode, size, rate, variant), rows in sorted(groups.items()):
+              metrics = [median(rows, field) for field in (
+                  'delivered_mbps_one_direction', 'loss_percent',
+                  'relay_cpu_percent_of_one_core', 'relay_rss_kib',
+                  'rtt_median_us', 'rtt_p95_us')]
+              lines.append('| ' + ' | '.join(map(str, (mode, size, rate, variant, len(rows), *metrics))) + ' |')
+          lines += ['', 'Raw JSON, individual trials, exact commits, binary hashes and VM details are included in the performance artifact.', '']
+          summary = '\n'.join(lines)
+          pathlib.Path('performance/summary.md').write_text(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+              output.write(summary)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: performance-${{ github.sha }}
+          path: performance/
+          if-no-files-found: error
+          retention-days: 30

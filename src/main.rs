@@ -1,4 +1,5 @@
 mod auth;
+mod awg3;
 mod platform;
 mod profile;
 mod wire;
@@ -26,6 +27,9 @@ Optional settings
   JMAX     Maximum random packet size in bytes (default 400)
   MODE     wg (default) or awg. For awg supply CLIENT_PUBLIC_KEY and
            SERVER_PUBLIC_KEY and match the server's S1-S4 and H1-H4.
+  HEADER_PROTECTION_KEY  AmneziaWG 3 shared header key, hex or base64.
+                         Requires MODE=awg and all S1-S4 >= 12.
+  RANDOM_TRAILERS        true to accept AWG handshake trailers (default false).
 
 Point the router peer at LISTEN. Keep the real server reachable via WAN.
 Never supply private keys or preshared keys to the relay.";
@@ -42,6 +46,13 @@ fn number(name: &str, default: &str, limit: usize) -> Result<usize, String> {
         .ok()
         .filter(|x| *x <= limit)
         .ok_or_else(|| format!("{name} must be 0..{limit}"))
+}
+fn boolean(name: &str) -> Result<bool, String> {
+    match get(name, "false").to_ascii_lowercase().as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        _ => Err(format!("{name} must be true or false")),
+    }
 }
 fn addr(name: &str) -> Result<SocketAddr, String> {
     get(name, "")
@@ -65,15 +76,22 @@ impl Relay {
             "PRESHARED_KEY",
             "PrivateKey",
             "PresharedKey",
-            "HEADER_PROTECTION_KEY",
             "HeaderProtectionKey",
-            "RANDOM_TRAILERS",
             "RandomTrailers",
         ] {
             if env::var_os(name).is_some() {
                 return Err(format!("unsupported setting {name}, remove it"));
             }
         }
+        if mode != "awg"
+            && ["HEADER_PROTECTION_KEY", "RANDOM_TRAILERS"]
+                .iter()
+                .any(|name| env::var_os(name).is_some())
+        {
+            return Err("HEADER_PROTECTION_KEY and RANDOM_TRAILERS require MODE=awg".into());
+        }
+        let protection = awg3::Protection::parse(&get("HEADER_PROTECTION_KEY", ""))?;
+        let random_trailers = boolean("RANDOM_TRAILERS")?;
         let auth = match mode {
             "wg" => None,
             "awg" => Some([
@@ -102,7 +120,7 @@ impl Relay {
         }
         let specs: [String; 5] = std::array::from_fn(|i| get(&format!("I{}", i + 1), ""));
         Ok(Self {
-            wire: Wire::new(pad, headers, auth)?,
+            wire: Wire::new(pad, headers, auth)?.configure(protection, random_trailers)?,
             profile: Profile::parse(profile, specs.each_ref().map(String::as_str))?,
             count,
             sizes: Range(min as u32, max as u32),
