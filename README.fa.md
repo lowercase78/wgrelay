@@ -1,8 +1,8 @@
 <div dir="rtl">
 
-# راهنمای فارسی WGRelay نسخهٔ ۰٫۳٫۰
+# راهنمای فارسی WGRelay نسخهٔ ۰٫۴٫۰
 
-[English](README.md) · [دانلود بستهٔ کامل](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-0.3.0.zip) · [دانلود فایل‌ها](https://github.com/lowercase78/wgrelay/releases/tag/v0.3.0) · [راهنمای کامل میکروتیک](RouterOS.md)
+[English](README.md) · [دانلود بستهٔ کامل](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/wgrelay-0.4.0.zip) · [دانلود فایل‌ها](https://github.com/lowercase78/wgrelay/releases/tag/v0.4.0) · [راهنمای کامل میکروتیک](RouterOS.md)
 
 با WGRelay می‌توانید تونل WireGuard را روی میکروتیک نگه دارید و آدرس واقعی سرور و تنظیمات بسته‌ها را روی دستگاه دیگری وارد کنید. برای هر Peer یک نمونه از برنامه با پورت محلی جداگانه اجرا کنید. **کلید خصوصی و کلید مشترک (PSK) را در WGRelay وارد نکنید.**
 
@@ -35,7 +35,7 @@
 
 ## روش اول – داکر روی یک دستگاه لینوکسی
 
-دستور زیر را روی میزبان لینوکسی اجرا کنید. داکر به‌صورت خودکار ایمیج مناسب معماری دستگاه را دریافت می‌کند. برای مشاهدهٔ راهنما پیش از اجرا، از دستور `docker run --rm ghcr.io/lowercase78/wgrelay:0.3.0 --help` استفاده کنید. در حالت `--network host` کانتینر مستقیماً از آدرس شبکهٔ میزبان استفاده می‌کند و به `-p` نیازی ندارد.
+دستور زیر را روی میزبان لینوکسی اجرا کنید. داکر به‌صورت خودکار ایمیج مناسب معماری دستگاه را دریافت می‌کند. برای مشاهدهٔ راهنما پیش از اجرا، از دستور `docker run --rm ghcr.io/lowercase78/wgrelay:0.4.0 --help` استفاده کنید. در حالت `--network host` کانتینر مستقیماً از آدرس شبکهٔ میزبان استفاده می‌کند و به `-p` نیازی ندارد.
 
 <div dir="ltr">
 
@@ -47,7 +47,7 @@ docker run -d --name wgrelay --network host \
   -e CLIENT=192.168.88.1:13231 \
   -e SERVER=vpn.example.org:51820 \
   -e MODE=wg -e PROFILE=stun -e JC=3 \
-  ghcr.io/lowercase78/wgrelay:0.3.0
+  ghcr.io/lowercase78/wgrelay:0.4.0
 
 docker logs --tail 20 wgrelay
 ~~~
@@ -64,13 +64,13 @@ docker logs --tail 20 wgrelay
 
 ## روش دوم – فایل اجرایی بدون داکر
 
-فایل مناسب را از جدول بگیرید. پیش از اجرا، مقدار SHA-256 فایل را با [فهرست منتشرشده](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/SHA256SUMS.txt) مقایسه کنید. در لینوکس از `sha256sum`، در مک از `shasum -a 256` و در پاورشل از `Get-FileHash` به همراه نام فایل استفاده کنید.
+فایل مناسب را از جدول بگیرید. پیش از اجرا، مقدار SHA-256 فایل را با [فهرست منتشرشده](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/SHA256SUMS.txt) مقایسه کنید. در لینوکس از `sha256sum`، در مک از `shasum -a 256` و در پاورشل از `Get-FileHash` به همراه نام فایل استفاده کنید.
 
 | سیستم‌عامل | فایل اجرایی |
 | --- | --- |
-| لینوکس | [AMD64](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-linux-amd64) · [ARM64](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-linux-arm64) · [ARMv7](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-linux-armv7) · [ARMv5](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-linux-armv5) |
-| مک | [Apple Silicon](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-macos-arm64) · [Intel](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-macos-amd64) |
-| ویندوز | [x64](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-windows-amd64.exe) · [ARM64](https://github.com/lowercase78/wgrelay/releases/download/v0.3.0/wgrelay-windows-arm64.exe) |
+| لینوکس | [AMD64](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/wgrelay-linux-amd64) · [ARM64](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/wgrelay-linux-arm64) · [ARMv7](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/wgrelay-linux-armv7) · [ARMv5](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/wgrelay-linux-armv5) |
+| مک | [Apple Silicon](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/wgrelay-macos-arm64) · [Intel](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/wgrelay-macos-amd64) |
+| ویندوز | [x64](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/wgrelay-windows-amd64.exe) · [ARM64](https://github.com/lowercase78/wgrelay/releases/download/v0.4.0/wgrelay-windows-arm64.exe) |
 
 نسخه‌های ویندوز و مک امضای ناشر ندارند و نسخهٔ مک تأیید رسمی اپل را دریافت نکرده است. سیاست‌های امنیتی دستگاهتان را رعایت کنید.
 
@@ -131,7 +131,7 @@ $env:JC = '3'
     :global wgrProfile "stun"
     :global wgrArch "auto"
     :global wgrJc 3
-    /tool/fetch url="https://raw.githubusercontent.com/lowercase78/wgrelay/2548b3a433a039ddf38f07570ca4e0e1a9af07a6/install.rsc" check-certificate=yes http-max-redirect-count=0 dst-path="wgrelay-install.rsc" output=file
+    /tool/fetch url="https://raw.githubusercontent.com/lowercase78/wgrelay/01f001d8a7183388c53a22d7db8f9cb96a056bb5/install.rsc" check-certificate=yes http-max-redirect-count=0 dst-path="wgrelay-install.rsc" output=file
     /import file-name="wgrelay-install.rsc"
 }
 ~~~
@@ -140,17 +140,60 @@ $env:JC = '3'
 
 وضعیت را با `/container/print detail` و `/log/print where topics~"container"` بررسی کنید. در این روش آدرس رله `172.31.254.2` است. پورت محلی همان پورت سرور است، مگر اینکه پورت سرور کمتر از ۱۰۲۴ باشد که در این صورت پورت محلی ۵۱۸۲۰ خواهد بود.
 
-برای دامنه، نصب‌کننده پیش از هر تغییری از DNS روتر یک پاسخ IPv4 می‌گیرد. اگر DNS خطا بدهد یا آدرس معتبر نباشد، نصب متوقف می‌شود. همان IP عددی در `SERVER` و قانون NAT ذخیره می‌شود تا مقصد هر دو یکسان بماند. اگر دامنه چند پاسخ داشته باشد، یک IP انتخاب می‌شود. تغییر IP دامنه به‌صورت خودکار دنبال نمی‌شود و راه‌اندازی دوبارهٔ این کانتینر هم IP ذخیره‌شده را عوض نمی‌کند. برای تغییر آن، [IP سرور، NAT و مسیرهای WAN را با هم به‌روز کنید](RouterOS.md#server-domains-and-address-changes). از اسکریپت بلوک بالا استفاده کنید. اسکریپت داخل بستهٔ اولیهٔ نسخهٔ `v0.3.0` فقط IPv4 می‌پذیرد.
+برای دامنه، نصب‌کننده پیش از هر تغییری از DNS روتر یک پاسخ IPv4 می‌گیرد. اگر DNS خطا بدهد یا آدرس معتبر نباشد، نصب متوقف می‌شود. همان IP عددی در `SERVER` و قانون NAT ذخیره می‌شود تا مقصد هر دو یکسان بماند. اگر دامنه چند پاسخ داشته باشد، یک IP انتخاب می‌شود. تغییر IP دامنه به‌صورت خودکار دنبال نمی‌شود و راه‌اندازی دوبارهٔ این کانتینر هم IP ذخیره‌شده را عوض نمی‌کند. برای تغییر آن، [IP سرور، NAT و مسیرهای WAN را با هم به‌روز کنید](RouterOS.md#server-domains-and-address-changes).
 
 ## انتخاب پروفایل و حالت سرور
 
 - برای WireGuard معمولی از `MODE=wg` استفاده کنید. مقادیر `stun`، `sip`، `dns` و `quic` برای `PROFILE` به‌ترتیب یک درخواست STUN، یک پیام SIP OPTIONS، یک پرس‌وجوی DNS یا یک بسته شبیه QUIC پیش از شروع ارتباط به همان سرور می‌فرستند. ترافیک تونل در این پروتکل‌ها کپسوله نمی‌شود و ممکن است همچنان قابل تشخیص باشد.
 - تعداد بسته‌های تصادفی را با `JC` بین ۰ تا ۳۲ تعیین کنید. اندازهٔ پیش‌فرض آن‌ها بین ۵۰ تا ۴۰۰ بایت است. برای آزمایش بدون هیچ بستهٔ اضافه، هر دو مقدار `PROFILE=none` و `JC=0` را تنظیم کنید. برای الگوی سفارشی از `PROFILE=custom` و حداقل یکی از متغیرهای `I1` تا `I5` استفاده کنید.
-- برای سرور سازگار با AmneziaWG، پیش از تغییر Peer مقدار `MODE=awg`، کلید عمومی اینترفیس روتر در `CLIENT_PUBLIC_KEY`، کلید عمومی سرور در `SERVER_PUBLIC_KEY` و مقادیر `H1` تا `H4` و `S1` تا `S4` را مطابق تنظیمات سرور وارد کنید. در داکر هر متغیر را با `-e` پیش از نام ایمیج قرار دهید. [دستورهای میکروتیک برای AmneziaWG](RouterOS.md#amneziawg) را جداگانه ببینید. محافظت از سرآیند و دنباله‌های تصادفی AWG 3 پشتیبانی نمی‌شوند. اگر `S4` بزرگ‌تر از صفر است، فضای لازم را در MTU در نظر بگیرید.
+- برای سرور سازگار با AmneziaWG، پیش از تغییر Peer مقدار `MODE=awg`، کلید عمومی اینترفیس روتر در `CLIENT_PUBLIC_KEY`، کلید عمومی سرور در `SERVER_PUBLIC_KEY` و مقادیر `H1` تا `H4` و `S1` تا `S4` را مطابق تنظیمات سرور وارد کنید. در داکر هر متغیر را با `-e` پیش از نام ایمیج قرار دهید. [دستورهای میکروتیک برای AmneziaWG](RouterOS.md#amneziawg) را جداگانه ببینید. اگر `S4` بزرگ‌تر از صفر است، فضای لازم را در MTU در نظر بگیرید.
+
+## تنظیم AmneziaWG 3
+
+برای فعال‌سازی محافظت سرآیند در AWG 3، مقدار مشترک `HeaderProtectionKey` سرور را در `HEADER_PROTECTION_KEY` وارد کنید. این مقدار باید کلید ۳۲ بایتی با قالب ۶۴ رقم هگزادسیمال یا base64 استاندارد باشد. حالت باید `MODE=awg` باشد و همهٔ مقادیر `S1` تا `S4` باید حداقل ۱۲ و مطابق سرور باشند. کلید خصوصی WireGuard و PSK همچنان روی روتر می‌مانند.
+
+در نمونهٔ داکر زیر، آدرس‌ها، کلیدهای عمومی، کلید محافظت سرآیند و مقادیر S/H را از تنظیمات خودتان جایگزین کنید. اگر `RandomTrailers` روی سرور فعال است، `RANDOM_TRAILERS=true` را قرار دهید.
+
+<div dir="ltr">
+
+~~~sh
+docker run -d --name wgrelay --network host \
+  --restart unless-stopped --cap-drop=ALL --read-only \
+  --security-opt=no-new-privileges:true \
+  -e LISTEN=192.168.88.10:51820 -e CLIENT=192.168.88.1:13231 \
+  -e SERVER=vpn.example.org:51820 -e MODE=awg -e PROFILE=stun -e JC=3 \
+  -e CLIENT_PUBLIC_KEY=ROUTER_PUBLIC_KEY -e SERVER_PUBLIC_KEY=SERVER_PUBLIC_KEY \
+  -e S1=15 -e S2=18 -e S3=20 -e S4=25 \
+  -e H1=123456-123500 -e H2=67543 -e H3=123123 -e H4=32345-32350 \
+  -e HEADER_PROTECTION_KEY=SERVER_HEADER_PROTECTION_KEY \
+  -e RANDOM_TRAILERS=true \
+  ghcr.io/lowercase78/wgrelay:0.4.0
+~~~
+
+</div>
+
+برای کانتینر نصب‌شده روی خود میکروتیک، ابتدا آن را متوقف کنید و صبر کنید تا وضعیت آن `stopped` شود. پس از تنظیم `MODE=awg` و کلیدهای عمومی و S/H طبق [راهنمای میکروتیک](RouterOS.md#amneziawg)، متغیرهای زیر را یک‌بار اضافه کنید. به‌جای مقدار نمونه، کلید واقعی سرور را وارد کنید. برای ویرایش متغیر موجود از `set` استفاده کنید. سپس کانتینر را راه‌اندازی و اتصال را بررسی کنید.
+
+<div dir="ltr">
+
+~~~routeros
+/container/envs/add list=wgrelay key=HEADER_PROTECTION_KEY value="SERVER_HEADER_PROTECTION_KEY"
+/container/envs/add list=wgrelay key=RANDOM_TRAILERS value="true"
+~~~
+
+</div>
+
+گزینهٔ `RANDOM_TRAILERS` دنباله‌های ورودی پیام‌های Handshake و Cookie را می‌پذیرد و پیش از ارسال به روتر حذف می‌کند. طول دنبالهٔ همین پیام‌ها در جهت خروجی صفر است و نسخهٔ بالادستی آزمایش‌شده آن را می‌پذیرد. فضای اضافه‌ای که سرور داخل محتوای رمز‌شدهٔ بسته‌های داده قرار دهد، بدون تغییر عبور می‌کند. WGRelay درون این محتوا فضای اضافه تولید نمی‌کند. متادیتای اختیاری `RelayPath` و تنظیم سفارشی زمان‌سنج هر Peer در تنظیمات پشتیبانی‌شده قرار ندارند.
+
+آزمون سازگاری با نسخهٔ رسمی `amneziawg-go/v3` برابر `v3.1.20261221` در ۱۲ ترکیب حالت و پروفایل موفق بوده است. این آزمون‌ها محافظت سرآیند، دنبالهٔ ورودی Handshake، چالش Cookie محافظت‌شده و پذیرش تلاش مجدد MAC2، محتوای رمز‌شده با فضای اضافه از سرور و تعویض کلید با آغاز از سمت سرور را پوشش می‌دهند. نتیجه به تنظیمات آزمایش‌شده مربوط است.
+
+در [نتایج ماشین مجازی آنلاین](docs/performance-results.md)، مصرف CPU برای تنظیمات AWG آزمایش‌شده در نرخ ۲۵٬۰۰۰ بسته در ثانیه حدود ۱۱ تا ۱۲ درصد کاهش یافت و در این نرخ هیچ اتلاف بسته‌ای ثبت نشد. در نرخ ۱۰۰٬۰۰۰ بسته در ثانیه، یک هستهٔ CPU اشباع شد و اتلاف بسته رخ داد. گزارش شامل داده‌های خام، حافظه، تأخیر و [روش آزمون](docs/performance-method.md) است. ترافیک این آزمون مصنوعی و روی loopback است. تعیین کارایی واقعی میکروتیک به اندازه‌گیری روی همان دستگاه و شبکه نیاز دارد.
+
+نصب‌کنندهٔ نهایی نسخهٔ ۰٫۴٫۰ روی RouterOS CHR 7.25.3 در QEMU بدون تغییر اجرا شد. ایمیج نهایی از HTTPS عمومی با بررسی گواهی دریافت شد و اتصال WireGuard روتر از طریق رله به سرور رسمی AWG 3 با محافظت هدر، تریلر تصادفی و padding محتوای رمز‌شده برقرار شد. هر دو مجموعهٔ پنج‌تایی ping با اندازه‌های ۵۶ و ۱۴۰۰ بایت بدون اتلاف موفق بودند. [گزارش اعتبارسنجی](docs/validation-v0.4.0.md) جزئیات و محدودیت‌ها را ثبت می‌کند. برای MTU، فضای `S4` و حداکثر padding محتوای سرور را در نظر بگیرید.
 
 ## اتصال روتر، آزمایش و بازگشت
 
-پس از مشاهدهٔ پیام `wgrelay 0.3.0 ready` در خروجی یا گزارش برنامه، به ترمینال روتر برگردید. به‌جای `vpn-peer` نام Peer خود را بنویسید. دستور زیر باید دقیقاً یک نتیجه برگرداند.
+پس از مشاهدهٔ پیام `wgrelay 0.4.0 ready` در خروجی یا گزارش برنامه، به ترمینال روتر برگردید. به‌جای `vpn-peer` نام Peer خود را بنویسید. دستور زیر باید دقیقاً یک نتیجه برگرداند.
 
 <div dir="ltr">
 

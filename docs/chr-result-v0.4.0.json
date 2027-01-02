@@ -1,0 +1,44 @@
+{
+  "result": "PASS",
+  "routeros": "7.25.3 CHR, x86_64, QEMU TCG disposable snapshot",
+  "relay": "v0.4.0 Linux AMD64, hosted CI archive",
+  "installer_commit": "01f001d8a7183388c53a22d7db8f9cb96a056bb5",
+  "image_commit": "20c174478f817bbbcf8aec8932062ad19047ef67",
+  "installer_sha256": "59aea4ee2026e5c15fe99f19960f8a6dcb31b8ef31d1c8dc9c044bb49875d533",
+  "image_sha256": "34cc2dfc786d0824e8a00164666760c29e71fea431bf7262466e4d1f9a9b9a41",
+  "image_size": 512000,
+  "artifact_verification": "Host-downloaded raw image hash matches hosted CI SHA. CHR independently fetched identical immutable public raw URL via HTTPS, certificate checking enabled and redirect count zero. CHR installer validated archive size.",
+  "installer_changes": "none",
+  "fallback_local_http": false,
+  "domain_configuration": "vpn.final4.wgrelay.invalid resolved through CHR static DNS A record to synthetic upstream10.0.2.2 and pinned by unchanged installer",
+  "mode": "awg",
+  "profile": "stun",
+  "junk_count": 3,
+  "upstream": "official amneziawg-go/v3 v3.1.20261221",
+  "features": [
+    "header protection",
+    "random trailers",
+    "content_padding_addition=17-37"
+  ],
+  "ping_56": {
+    "sent": 5,
+    "received": 5,
+    "loss_percent": 0,
+    "min_rtt_us": 7154,
+    "avg_rtt_us": 19085,
+    "max_rtt_us": 64449
+  },
+  "ping_1400": {
+    "sent": 5,
+    "received": 5,
+    "loss_percent": 0,
+    "min_rtt_us": 5564,
+    "avg_rtt_us": 15343,
+    "max_rtt_us": 49333
+  },
+  "last_handshake": "4s",
+  "rx": "7.6KiB",
+  "tx": "7.6KiB",
+  "memory_observed_kib": 448,
+  "limitation": "Local software-emulated VM with public HTTPS artifact downloads. Synthetic local AWG3 server. No online-hosted CHR, physical MikroTik, or hardware throughput claim. Large-packet ping did not specify DF."
+}

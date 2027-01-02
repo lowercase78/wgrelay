@@ -1,4 +1,4 @@
-# WGRelay v0.3.0 on MikroTik RouterOS
+# WGRelay v0.4.0 on MikroTik RouterOS
 
 For RouterOS 7.25 and later in the 7.x series, choose **one** installation method.
 
@@ -99,7 +99,7 @@ Docker and standalone executables can receive `SERVER=vpn.example.org:51820` dir
 
 ## Manual installation
 
-Download the matching archive and `SHA256SUMS.txt` from the [v0.3.0 release](https://github.com/lowercase78/wgrelay/releases/tag/v0.3.0). Compare the SHA-256 digest on your computer, then upload the tar to `usb1/` using WinBox Files. Confirm the names and root directory below are unused. Ensure RouterOS has DNS configured under `/ip/dns` or set DNS on the container, even with a numeric upstream.
+Download the matching archive and `SHA256SUMS.txt` from the [v0.4.0 release](https://github.com/lowercase78/wgrelay/releases/tag/v0.4.0). Compare the SHA-256 digest on your computer, then upload the tar to `usb1/` using WinBox Files. Confirm the names and root directory below are unused. Ensure RouterOS has DNS configured under `/ip/dns` or set DNS on the container, even with a numeric upstream.
 
 Use a dedicated veth off the LAN bridge. If you have no WAN list, replace `out-interface-list=!WAN` and `out-interface-list=WAN` with `out-interface=!ether1` and `out-interface=ether1` respectively, substituting your uplink. Move the drop rule above static forward accepts and FastTrack before starting the container. Skip the NAT command if an existing rule already covers this flow.
 
@@ -154,7 +154,18 @@ Replace every placeholder with the values from your server configuration. Copy t
 /container/envs/add list=wgrelay key=H4 value="SERVER_H4"
 ~~~
 
-Omit absent S values for zero padding. Match the server's H values or disjoint ranges. Check [compatibility in the README](README.md) before using an advanced server profile. To return to standard mode, remove the S and H entries and both public key entries from this list, then set `MODE` to `wg` and restart.
+Omit absent S values for zero padding when header protection is disabled. Match the server's H values or disjoint ranges.
+
+For AmneziaWG 3 header protection, also add the server’s shared `HeaderProtectionKey`. Use exactly 64 hexadecimal digits or standard base64 encoding of its 32 bytes. Set all four S values to the server’s values, each at least 12. When the server enables `RandomTrailers`, add `RANDOM_TRAILERS=true`. Replace the key placeholder before running.
+
+~~~routeros
+/container/envs/add list=wgrelay key=HEADER_PROTECTION_KEY value="SERVER_HEADER_PROTECTION_KEY"
+/container/envs/add list=wgrelay key=RANDOM_TRAILERS value="true"
+~~~
+
+The trailer setting accepts and strips incoming handshake/cookie trailers. WGRelay sends a zero-length trailer on these outgoing messages. Server-added padding inside encrypted transport payloads passes unchanged. Optional `RelayPath` metadata and custom per-peer timer controls are outside the supported settings. The router retains its private key and any preshared key.
+
+The interoperability suite passed 12 mode/profile combinations using official `amneziawg-go/v3` version `v3.1.20261221`, including protected cookie challenges and server-initiated rekeying. Check [compatibility in the README](README.md#compatibility-and-operational-limits) for the tested scope. To return to standard mode, remove S/H entries, both public key entries, `HEADER_PROTECTION_KEY` and `RANDOM_TRAILERS` from this environment list, set `MODE` to `wg` and restart.
 
 ## Switch the peer
 
@@ -164,7 +175,7 @@ Start the container if stopped. The automatic installer already starts it in sta
 /container/start [find where name="wgrelay"]
 ~~~
 
-Check for a running container and a log line containing `wgrelay 0.3.0 ready` with the expected endpoints and profile. The ping checks local IP reachability only and requires ICMP to be allowed.
+Check for a running container and a log line containing `wgrelay 0.4.0 ready` with the expected endpoints and profile. The ping checks local IP reachability only and requires ICMP to be allowed.
 
 ~~~routeros
 /container/print detail where name="wgrelay"
@@ -215,12 +226,14 @@ Run this while moving data through the tunnel to see the container's actual memo
 /container/print proplist=name,cpu-usage,memory-current,container-size where name="wgrelay"
 ~~~
 
+The [hosted VM results](docs/performance-results.md) include CPU, memory, latency and loss measurements plus raw data. The [performance test method](docs/performance-method.md) describes reproduction on Linux. These synthetic loopback measurements do not establish MikroTik forwarding capacity.
+
 ## Troubleshooting
 
 * **Download fails** — check DNS, router clock, trusted root certificates, disk space and HTTPS access to `raw.githubusercontent.com`. Keep certificate validation enabled. The installer checks the pinned archive's byte count. For SHA-256 verification before import, use the manual upload.
 * **Container exits** — check the CPU image, veth address, disk space, DNS configuration, environment values and container log. After editing environment variables, stop and start the container.
 * **TX only** — verify the WireGuard listen port matches `CLIENT`, local source address is `172.31.254.1`, and the container routes through the WAN with source NAT. Check server and router public keys and all server-side parameters for AWG.
-* **Small packets work but downloads stall** — check the path MTU. Transport padding `S4` consumes extra bytes on each packet. If the path cannot accommodate it, lower the WireGuard interface MTU, starting with the previous working MTU minus `S4`. This affects all peers on that interface.
+* **Small packets work but downloads stall** — check the path MTU. Transport padding `S4` consumes extra bytes on each packet. Server-added encrypted content padding can consume additional space. Lower the WireGuard interface MTU to leave room for both configured maxima and the UDP/IP headers. This affects all peers on that interface.
 * **Idle connections go stale** — if inbound reachability across NAT is needed, consider a 25-second persistent keepalive on this peer.
 
 ## Rollback and removal
